@@ -1,0 +1,9 @@
+/build/
+/site/
+/certs/
+/dist/
+/sdkconfig
+/sdkconfig.old
+/managed_components/
+/build-manifest.json
+__pycache__/
