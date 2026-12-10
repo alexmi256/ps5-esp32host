@@ -14,9 +14,10 @@ See [FLASHING.md](FLASHING.md) for programming a release and connecting the PS5.
 
 ## Ready-to-flash firmware
 
-Download `ps5-host-n16r8.zip` from this repository's `downloads` folder and
-extract it on your Windows PC. Install Python 3, open PowerShell in the
-extracted folder, and run:
+Download `ps5-host-n16r8.zip` from the repository's
+[Releases page](https://github.com/alexmi256/ps5-esp32host/releases) and extract
+it on your Windows PC. Install Python 3, open PowerShell in the extracted
+folder, and run:
 
 ```powershell
 py -m pip install "esptool>=4.8,<5"
@@ -42,6 +43,7 @@ Open its configured terminal (or source `export.sh` on Linux). Clone/copy the
 
 ```bash
 cd firmware/esp32s3
+python tools/payloads.py     # download the bundled PS5 payloads from upstream
 python tools/prepare.py
 idf.py set-target esp32s3
 idf.py menuconfig
@@ -61,9 +63,38 @@ the TLS identity. It copies index.html, src, offsets, and these payloads:
 - kstuff.elf
 
 etaHEN is intentionally not packaged because the current R2 flow does not use it.
-To change payloads later, change both the source R2 list and `PAYLOADS` in
-tools/prepare.py, rerun prepare/build/package, and reflash. Generated site,
-certificate keys, SDK config, build products and releases are Git-ignored.
+
+The last three come from upstream releases and are not committed: `payloads.py`
+resolves nanodns.elf from [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS),
+kstuff.elf from [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng),
+and shadowmountplus.elf from [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus).
+It writes `payloads/payloads.lock.json` with tag, asset name, size and SHA-256,
+and `prepare.py` refuses to stage a payload that disagrees with the lock. Pass
+`--nanodns <tag>`, `--kstuff <tag>` or `--shadowmountplus <tag>` to pin a
+specific release instead of the newest stable one; set `GITHUB_TOKEN` to avoid
+API rate limits. The lock is copied into the release package, so an image can
+always be traced to the exact upstream versions it serves.
+
+Generated site, certificate keys, SDK config, build products and packages are
+Git-ignored.
+
+## Publishing an image
+
+`.github/workflows/build-firmware.yml` does the whole cycle in the
+`espressif/idf:v5.4.2` container: unit-test the DNS parser, resolve and download
+the payloads, stage, build, package, verify the zip and image, and upload
+`dist/` as a workflow artifact.
+
+Trigger it from **Actions → Build ESP32-S3 firmware → Run workflow** when a
+payload project publishes a release. The release tag enumerates the payload set,
+so the same set is never published twice unless **force** is checked. Pushes to
+`main` that touch the firmware build a workflow artifact but do not publish.
+
+The static site and payloads share the `web` SPIFFS partition (12.94 MiB).
+`tools/prepare.py` and `tools/payloads.py` both refuse to exceed 70 % of it; the
+current payload set plus site uses roughly 6.4 MiB. Moving past that limit means
+shrinking a payload, dropping one, or changing `partitions.csv` and the app
+partition size together.
 
 The merged image and ZIP are written under `dist/`. Or flash directly from the
 ESP-IDF terminal with `idf.py -p COM5 flash monitor`. The SPIFFS image is included

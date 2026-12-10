@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Download the PS5 payloads this firmware bundles from their upstream releases.
+
+Every run resolves one release per payload (an explicit tag, or the newest
+non-prerelease release), downloads the console-side ELF, verifies it, and
+records tag/size/SHA-256 in ``payloads/payloads.lock.json``. ``prepare.py``
+refuses to stage payloads that disagree with that lock, so a flashed image can
+always be traced back to exact upstream releases.
+
+The lock is the only thing that changes when upstream publishes a new version;
+run this script (or the "Build ESP32-S3 firmware" GitHub Action) and rebuild.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+PROJECT = Path(__file__).resolve().parents[1]
+REPO = PROJECT.parents[1]
+PAYLOAD_DIR = REPO / "payloads"
+LOCK_FILE = PAYLOAD_DIR / "payloads.lock.json"
+PARTITIONS = PROJECT / "partitions.csv"
+API = "https://api.github.com"
+USER_AGENT = "ps5-esp32host-payload-fetch"
+# A single payload above this is almost certainly the wrong asset (e.g. a
+# Windows build or the release ZIP): the ESP32 SPIFFS site cannot hold it.
+MAX_PAYLOAD_BYTES = 6 * 1024 * 1024
+# Fraction of the site partition that may be used, matching tools/prepare.py.
+SITE_BUDGET_FRACTION = 0.70
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import prepare  # noqa: E402 - the staging list stays defined in one place
+
+
+@dataclass(frozen=True)
+class Spec:
+    """One bundled payload: staged filename, upstream repo, release asset name."""
+
+    filename: str
+    repo: str
+    asset: str
+    label: str
+
+
+SPECS: tuple[Spec, ...] = (
+    Spec("nanodns.elf", "drakmor/nanoDNS", "nanodns.elf", "nanoDNS"),
+    Spec("kstuff.elf", "EchoStretch/kstuff-ng", "kstuff.elf", "kstuff-ng"),
+    Spec("shadowmountplus.elf", "drakmor/ShadowMountPlus", "shadowmountplus.elf",
+         "ShadowMountPlus"),
+)
+
+
+def request(url: str, token: str | None, accept: str = "application/vnd.github+json"):
+    headers = {"User-Agent": USER_AGENT, "Accept": accept,
+               "X-GitHub-Api-Version": "2022-11-28"}
+    if token and url.startswith(API):
+        headers["Authorization"] = "Bearer " + token
+    return urllib.request.Request(url, headers=headers)
+
+
+def api_json(path: str, token: str | None) -> dict:
+    try:
+        with urllib.request.urlopen(request(API + path, token), timeout=60) as response:
+            return json.loads(response.read().decode())
+    except urllib.error.HTTPError as error:
+        body = error.read().decode(errors="replace").strip()
+        if error.code == 404:
+            raise SystemExit(f"GitHub API 404 for {path}: {body}")
+        if error.code in (403, 429):
+            raise SystemExit(f"GitHub API rate limited ({error.code}) for {path}; "
+                             "set GITHUB_TOKEN and retry.")
+        raise SystemExit(f"GitHub API {error.code} for {path}: {body}")
+
+
+def resolve_release(spec: Spec, tag: str, token: str | None) -> dict:
+    """Return the release metadata for ``tag``, or the newest stable release."""
+    if tag and tag.lower() not in ("", "latest"):
+        release = api_json(f"/repos/{spec.repo}/releases/tags/{urllib.parse.quote(tag)}",
+                           token)
+    else:
+        release = api_json(f"/repos/{spec.repo}/releases/latest", token)
+    if release.get("draft"):
+        raise SystemExit(f"{spec.repo} {release['tag_name']} is a draft release")
+    return release
+
+
+def pick_asset(spec: Spec, release: dict) -> dict:
+    assets = release.get("assets") or []
+    if not assets:
+        raise SystemExit(f"{spec.repo} {release['tag_name']} publishes no assets")
+    wanted = spec.asset.lower()
+    exact = [asset for asset in assets if asset["name"].lower() == wanted]
+    if not exact:
+        suffix = [asset for asset in assets if asset["name"].lower().endswith(wanted)]
+        exact = suffix
+    if len(exact) != 1:
+        listing = ", ".join(a["name"] for a in assets)
+        raise SystemExit(f"Cannot pick {spec.asset} from {spec.repo} "
+                         f"{release['tag_name']} (assets: {listing})")
+    return exact[0]
+
+
+def download(url: str, token: str | None) -> bytes:
+    with urllib.request.urlopen(request(url, token, "*/*"), timeout=300) as response:
+        return response.read()
+
+
+def sidecar_digest(release: dict, asset: dict, token: str | None) -> str | None:
+    """Return the upstream-declared SHA-256 for ``asset`` if the release ships one."""
+    for candidate in release.get("assets") or []:
+        if candidate["name"].lower() == (asset["name"] + ".sha256").lower():
+            text = download(candidate["browser_download_url"], None).decode(errors="replace")
+            match = re.search(r"\b([0-9a-fA-F]{64})\b", text)
+            if not match:
+                raise SystemExit(f"{candidate['name']} has no SHA-256 digest")
+            return match.group(1).lower()
+    return None
+
+
+def web_partition_bytes() -> int:
+    for line in PARTITIONS.read_text(encoding="utf-8").splitlines():
+        fields = [field.strip() for field in line.split(",")]
+        if len(fields) >= 5 and fields[0] == "web":
+            return int(fields[4], 0)
+    raise SystemExit("partitions.csv has no 'web' SPIFFS partition")
+
+
+def static_bytes() -> int:
+    """Bytes staged into the site partition that are not fetched payloads."""
+    total = (REPO / "index.html").stat().st_size
+    for folder in ("src", "offsets"):
+        total += sum(path.stat().st_size for path in sorted((REPO / folder).rglob("*.js")))
+    # The committed exploit payloads share the partition; keep one source of truth.
+    for name in prepare.PAYLOADS:
+        if name not in prepare.UPSTREAM:
+            total += (REPO / "payloads" / name).stat().st_size
+    return total
+
+
+def write_atomic(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=str(path.parent), prefix=path.name, suffix=".tmp")
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+        Path(temporary).replace(path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def sanitize(tag: str) -> str:
+    """Make an upstream tag safe for a git ref and asset filename."""
+    cleaned = re.sub(r"[^0-9A-Za-z._-]+", ".", tag.strip())
+    return cleaned.strip(".") or "unknown"
+
+
+def fetch(specs_and_tags, token: str | None, directory: Path) -> dict:
+    entries = []
+    for spec, tag in specs_and_tags:
+        release = resolve_release(spec, tag, token)
+        asset = pick_asset(spec, release)
+        print(f"{spec.label}: {release['tag_name']} -> {asset['name']} "
+              f"({asset['size']:,} bytes)", flush=True)
+        if asset["size"] > MAX_PAYLOAD_BYTES:
+            raise SystemExit(f"{spec.repo} {asset['name']} is {asset['size']:,} bytes, "
+                             f"over the {MAX_PAYLOAD_BYTES:,}-byte payload limit")
+        blob = download(asset["browser_download_url"], token)
+        if len(blob) != asset["size"]:
+            raise SystemExit(f"{asset['name']}: downloaded {len(blob):,} of "
+                             f"{asset['size']:,} bytes")
+        if blob[:4] != b"\x7fELF":
+            raise SystemExit(f"{asset['name']}: not an ELF image")
+        digest = hashlib.sha256(blob).hexdigest()
+        declared = sidecar_digest(release, asset, token)
+        if declared and declared != digest:
+            raise SystemExit(f"{asset['name']}: SHA-256 {digest} does not match the "
+                             f"upstream {declared}")
+        write_atomic(directory / spec.filename, blob)
+        entries.append({
+            "file": spec.filename,
+            "label": spec.label,
+            "repo": spec.repo,
+            "tag": release["tag_name"],
+            "asset": asset["name"],
+            "published_at": release.get("published_at"),
+            "release_url": release.get("html_url"),
+            "url": asset["browser_download_url"],
+            "size": len(blob),
+            "sha256": digest,
+            "upstream_sha256": declared is not None,
+        })
+    return {"payloads": entries}
+
+
+def summarize(entries: list[dict], budget: int, shared: int):
+    """Check the shared partition budget and derive release identifiers."""
+    total = sum(entry["size"] for entry in entries)
+    used = total + shared
+    limit = int(budget * SITE_BUDGET_FRACTION)
+    if used > limit:
+        raise SystemExit(f"Bundled payloads plus site use {used:,} of the {limit:,}-byte "
+                         f"budget on a {budget:,}-byte SPIFFS partition; drop or shrink a "
+                         "payload.")
+    versions = "-".join(f"{entry['label'].lower()}-{sanitize(entry['tag'])}"
+                        for entry in entries)
+    tag = "esp32-n16r8-" + versions
+    sources = " + ".join(f"{entry['label']} {entry['tag']}" for entry in entries)
+    return tag, sources, used, limit, total
+
+
+def summary_text(entries, tag, sources, used, limit, total, shared) -> str:
+    lines = [f"Bundled payloads ({len(entries)}): {total:,} bytes",
+             f"Committed site + exploit files: {shared:,} bytes",
+             f"SPIFFS site partition usage: {used:,} / {limit:,} bytes budget "
+             f"({used / limit:.1%})",
+             f"Release tag: {tag}",
+             f"Sources: {sources}"]
+    return "\n".join(lines)
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    for spec in SPECS:
+        flag = "--" + spec.label.lower().replace("-", "")
+        parser.add_argument(flag, default="", metavar="TAG",
+                            help=f"{spec.repo} release tag (default: newest stable release)")
+    parser.add_argument("--payload-dir", default=str(PAYLOAD_DIR),
+                        help="directory to write the payload ELFs into")
+    parser.add_argument("--summary", default=str(LOCK_FILE),
+                        help="lock file to write (default: payloads/payloads.lock.json)")
+    parser.add_argument("--github-output", default="",
+                        help="append 'tag=', 'sources=' and 'total=' to this file")
+    parser.add_argument("--print-json", action="store_true", help="print the lock to stdout")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    directory = Path(args.payload_dir).expanduser().resolve()
+    pairs = [(spec, getattr(args, spec.label.lower().replace("-", ""))) for spec in SPECS]
+    lock = fetch(pairs, token, directory)
+    entries = lock["payloads"]
+    budget = web_partition_bytes()
+    shared = static_bytes()
+    tag, sources, used, limit, total = summarize(entries, budget, shared)
+    lock.update({"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                 "site_partition_bytes": budget, "static_bytes": shared,
+                 "payload_bytes": total, "release_tag": tag})
+    write_atomic(Path(args.summary), (json.dumps(lock, indent=2) + "\n").encode())
+    print(summary_text(entries, tag, sources, used, limit, total, shared))
+    if args.github_output:
+        with open(args.github_output, "a", encoding="utf-8") as output:
+            output.write(f"tag={tag}\nsources={sources}\nversions={tag[len('esp32-n16r8-'):]}\n"
+                         f"total={total}\n")
+    if args.print_json:
+        print(json.dumps(lock, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

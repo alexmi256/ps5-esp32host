@@ -1,0 +1,48 @@
+{
+  "payloads": [
+    {
+      "file": "nanodns.elf",
+      "label": "nanoDNS",
+      "repo": "drakmor/nanoDNS",
+      "tag": "0.4",
+      "asset": "nanodns.elf",
+      "published_at": "2026-08-04T18:27:26Z",
+      "release_url": "https://github.com/drakmor/nanoDNS/releases/tag/0.4",
+      "url": "https://github.com/drakmor/nanoDNS/releases/download/0.4/nanodns.elf",
+      "size": 132352,
+      "sha256": "fcfb7d47c3b295560ea1603dc015f7c4950353ef0faca16428bd425680ef1fc5",
+      "upstream_sha256": false
+    },
+    {
+      "file": "kstuff.elf",
+      "label": "kstuff-ng",
+      "repo": "EchoStretch/kstuff-ng",
+      "tag": "v1.04",
+      "asset": "kstuff.elf",
+      "published_at": "2026-12-04T23:19:32Z",
+      "release_url": "https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.04",
+      "url": "https://github.com/EchoStretch/kstuff-ng/releases/download/v1.04/kstuff.elf",
+      "size": 1987896,
+      "sha256": "e026e08c000faba8a9efc22e37380f689f4978133ed2bfaff7f2f7d863bb0d00",
+      "upstream_sha256": true
+    },
+    {
+      "file": "shadowmountplus.elf",
+      "label": "ShadowMountPlus",
+      "repo": "drakmor/ShadowMountPlus",
+      "tag": "1.7beta12",
+      "asset": "shadowmountplus.elf",
+      "published_at": "2026-11-08T20:02:14Z",
+      "release_url": "https://github.com/drakmor/ShadowMountPlus/releases/tag/1.7beta12",
+      "url": "https://github.com/drakmor/ShadowMountPlus/releases/download/1.7beta12/shadowmountplus.elf",
+      "size": 3626576,
+      "sha256": "8755172ec9bef1bff5453ea75606e0caf7c41b5963f94f5a1087e7e8c6d9b1bd",
+      "upstream_sha256": false
+    }
+  ],
+  "generated_at": "2026-12-10T21:30:02Z",
+  "site_partition_bytes": 13565952,
+  "static_bytes": 908734,
+  "payload_bytes": 5746824,
+  "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-v1.04-shadowmountplus-1.7beta12"
+}

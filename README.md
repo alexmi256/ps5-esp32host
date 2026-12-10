@@ -8,8 +8,19 @@ exploit page and payload files; the exploit itself runs on the PS5.
 
 ## Download and flash
 
-1. [Download the ready-to-flash ZIP](downloads/ps5-host-n16r8.zip) using GitHub's
-   **Download raw file** button, then extract it on your Windows computer.
+Ready-to-flash images are published on the
+[Releases page](https://github.com/alexmi256/ps5-esp32host/releases). Every
+release names the PS5 payload versions it bundles and ships:
+
+| Asset | Use |
+| --- | --- |
+| `ps5-host-n16r8.zip` | Extract on Windows and run `py flash.py --port COM5` (recommended) |
+| `ps5-host-n16r8.bin` | Complete 16 MB image for `esptool`/ESP-IDF at offset `0x0` |
+| `SHA256SUMS` | `sha256sum -c SHA256SUMS` for the image |
+| `payloads.lock.json` | Exact upstream releases baked into that build |
+
+1. Download `ps5-host-n16r8.zip` from the newest release and extract it on your
+   Windows computer.
 2. Install Python 3 if needed. Connect the board with a USB **data** cable,
    preferably through its UART connector.
 3. Find the COM port in **Device Manager → Ports (COM & LPT)**.
@@ -74,8 +85,34 @@ exploit run. Reload or reboot the console if the exploit stalls or crashes.
 - Read-only web files and ELF payloads stored in flash.
 
 No Raspberry Pi, Docker, or computer web server is required after flashing.
-There is no payload upload UI or over-the-air updater; changing the bundled
-files requires rebuilding and reflashing.
+There is no payload upload UI or over-the-air updater; the payload set is baked
+into the image, so a new payload version means a new release and a reflash.
+
+## Bundled PS5 payloads
+
+The console-side payloads are not vendored by hand: `firmware/esp32s3/tools/payloads.py`
+downloads them from their upstream releases and pins tag, size and SHA-256 in
+[`payloads/payloads.lock.json`](payloads/payloads.lock.json).
+
+| Bundled file | Upstream project |
+| --- | --- |
+| `nanodns.elf` | [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS/releases) |
+| `kstuff.elf` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng/releases) |
+| `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases) |
+
+To publish an image with the newest of each, open **Actions → Build ESP32-S3
+firmware → Run workflow** and leave the three tag fields empty. The run resolves
+the newest stable release of each project, downloads the ELF assets, builds the
+firmware in the ESP-IDF 5.4.2 container, verifies the package, and publishes a
+release whose tag names the payload set (for example
+`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.04-shadowmountplus-1.7beta12`).
+Filling a tag field pins or rolls back that one payload; re-running an already
+published payload set is a no-op unless **force** is checked.
+
+All three payloads plus the site must fit the 12.94 MiB read-only SPIFFS
+partition. Staging refuses to build past 70 % of it, and the current set uses
+about 6.4 MiB (5.5 MiB of payloads), so there is room for roughly 3 MiB of extra
+payload growth before a layout change is needed.
 
 ## Troubleshooting and source build
 
@@ -93,7 +130,8 @@ connection at 115200 baud.
 See the [full flashing guide](firmware/esp32s3/FLASHING.md) and
 [ESP-IDF source-build instructions](firmware/esp32s3/README.md).
 Clone the whole repository to build; the firmware uses the root `src`, `offsets`
-and `payloads` folders. The prebuilt ZIP contains its checksum and flashing script.
+and `payloads` folders. Run `python tools/payloads.py` once to download the
+bundled payloads before the first local build.
 
 This repository packages the Relapse exploit for ESP32 hosting. Original project:
 [ntfargo/Relapse-Exploit](https://github.com/ntfargo/Relapse-Exploit).

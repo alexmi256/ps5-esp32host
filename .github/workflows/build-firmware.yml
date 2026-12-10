@@ -1,0 +1,142 @@
+name: Build ESP32-S3 firmware
+
+# Run this from the Actions tab whenever one of the bundled PS5 payloads ships a
+# new release. Leave the tag inputs empty to take each project's newest stable
+# release; fill one in to pin/roll back a single payload.
+on:
+  workflow_dispatch:
+    inputs:
+      nanodns:
+        description: "drakmor/nanoDNS release tag (empty = newest stable release)"
+        type: string
+        default: ""
+      kstuff:
+        description: "EchoStretch/kstuff-ng release tag (empty = newest stable release)"
+        type: string
+        default: ""
+      shadowmountplus:
+        description: "drakmor/ShadowMountPlus release tag (empty = newest stable release)"
+        type: string
+        default: ""
+      publish:
+        description: "Publish a GitHub release with the flashable image"
+        type: boolean
+        default: true
+      force:
+        description: "Rebuild and publish even when this payload set is already released"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "firmware/**"
+      - "src/**"
+      - "offsets/**"
+      - "payloads/**"
+      - "index.html"
+      - ".github/workflows/build-firmware.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-firmware-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.2
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit-test the DNS parser
+        run: cc -std=c11 -Wall -Wextra -Werror main/dns.c tests/test_dns.c -I main -o /tmp/test-ps5-dns && /tmp/test-ps5-dns
+        working-directory: firmware/esp32s3
+
+      - name: Resolve and download bundled PS5 payloads
+        id: payloads
+        working-directory: firmware/esp32s3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python tools/payloads.py \
+            --nanodns "${{ inputs.nanodns }}" \
+            --kstuff "${{ inputs.kstuff }}" \
+            --shadowmountplus "${{ inputs.shadowmountplus }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Stage site and TLS identity
+        working-directory: firmware/esp32s3
+        run: python tools/prepare.py
+
+      - name: Build firmware
+        working-directory: firmware/esp32s3
+        run: |
+          idf.py set-target esp32s3
+          idf.py build
+
+      - name: Package flashable image
+        working-directory: firmware/esp32s3
+        run: python tools/package.py
+
+      - name: Verify the package
+        working-directory: firmware/esp32s3
+        run: |
+          set -eu
+          stat -c '%s' dist/ps5-host-n16r8.bin | grep -qx 16777216
+          (cd dist && sha256sum -c SHA256SUMS)
+          python - <<'PY'
+          import hashlib, json, zipfile
+          from pathlib import Path
+          dist = Path("dist")
+          with zipfile.ZipFile(dist / "ps5-host-n16r8.zip") as archive:
+              names = sorted(archive.namelist())
+          assert names == sorted(["ps5-host-n16r8.bin", "SHA256SUMS", "flash.py",
+                                  "build-manifest.json", "FLASHING.md",
+                                  "payloads.lock.json"]), names
+          lock = json.loads((dist / "payloads.lock.json").read_text())
+          manifest = json.loads((dist / "build-manifest.json").read_text())
+          staged = {entry["path"]: entry["sha256"] for entry in manifest}
+          for entry in lock["payloads"]:
+              path = "payloads/" + entry["file"]
+              assert staged[path] == entry["sha256"], path
+          print("payload lock matches staged files:", lock["release_tag"])
+          PY
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-host-n16r8-${{ github.sha }}
+          path: firmware/esp32s3/dist/
+          retention-days: 30
+
+      - name: Publish release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        working-directory: firmware/esp32s3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_TAG: ${{ steps.payloads.outputs.tag }}
+          SOURCES: ${{ steps.payloads.outputs.sources }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -eu
+          tag="$BASE_TAG"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$tag")
+          if [ "$status" = "200" ]; then
+            if [ "$FORCE" != "true" ]; then
+              echo "::notice::$tag is already released; nothing to do. Re-run with force=true to rebuild."
+              exit 0
+            fi
+            tag="$tag-b$GITHUB_RUN_NUMBER"
+          elif [ "$status" != "404" ]; then
+            echo "unexpected release lookup status $status" >&2
+            exit 1
+          fi
+          python tools/publish_release.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$tag" \
+            --title "ESP32-S3 N16R8 host - $SOURCES"

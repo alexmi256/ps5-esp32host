@@ -28,9 +28,15 @@ checksum = hashlib.sha256(image.read_bytes()).hexdigest()
 shutil.copyfile(project / "tools" / "flash.py", dist / "flash.py")
 shutil.copyfile(project / "build-manifest.json", dist / "build-manifest.json")
 shutil.copyfile(project / "FLASHING.md", dist / "FLASHING.md")
+members = [image.name, "SHA256SUMS", "flash.py", "build-manifest.json", "FLASHING.md"]
+# The payload lock records the exact upstream releases baked into the image.
+lock = project.parents[1] / "payloads" / "payloads.lock.json"
+if lock.is_file():
+    shutil.copyfile(lock, dist / "payloads.lock.json")
+    members.append("payloads.lock.json")
 # Explicit members keep reruns from including an earlier archive inside itself.
 import zipfile
 with zipfile.ZipFile(dist / "ps5-host-n16r8.zip", "w", zipfile.ZIP_DEFLATED) as archive:
-    for name in [image.name, "SHA256SUMS", "flash.py", "build-manifest.json", "FLASHING.md"]:
+    for name in members:
         archive.write(dist / name, name)
 print(f"Firmware: {image}\nSHA256: {checksum}")
