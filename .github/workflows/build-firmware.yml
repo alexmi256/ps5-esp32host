@@ -50,6 +50,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # GitHub runs step commands without the image entrypoint, so export.sh is
+      # not applied for us: carry the toolchain environment into later steps.
+      - name: Load ESP-IDF environment
+        run: |
+          . /opt/esp/idf/export.sh
+          {
+            echo "IDF_PATH=$IDF_PATH"
+            echo "IDF_PYTHON_ENV_PATH=$IDF_PYTHON_ENV_PATH"
+            echo "ESP_IDF_VERSION=$ESP_IDF_VERSION"
+            echo "PATH=$PATH"
+          } >> "$GITHUB_ENV"
+
       - name: Unit-test the DNS parser
         run: cc -std=c11 -Wall -Wextra -Werror main/dns.c tests/test_dns.c -I main -o /tmp/test-ps5-dns && /tmp/test-ps5-dns
         working-directory: firmware/esp32s3
