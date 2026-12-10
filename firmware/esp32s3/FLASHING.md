@@ -6,7 +6,9 @@ flash/PSRAM arrangement. This is a standalone offline host, not Linux.
 
 ## Program from Windows
 
-1. Extract the release ZIP into a folder.
+1. Extract the release ZIP from the
+   [Releases page](https://github.com/alexmi256/ps5-esp32host/releases) into a
+   folder.
 2. Install Python 3 if needed, then run `py -m pip install "esptool>=4.8,<5"`.
 3. Connect the board with a USB **data** cable. The USB/UART connector generally
    provides reliable flashing; the native USB connector also supports the S3
