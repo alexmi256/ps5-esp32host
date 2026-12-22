@@ -1,0 +1,173 @@
+import hashlib
+import importlib.util
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+PROJECT = Path(__file__).resolve().parents[1]
+PREPARE_PATH = PROJECT / "tools" / "prepare.py"
+SPEC = importlib.util.spec_from_file_location("prepare", PREPARE_PATH)
+prepare = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(prepare)
+
+LOGO_LINE = b'          <img class="project-logo" src="project-logo.png" alt="ElNino" />\n'
+
+
+class PrepareTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+        self.project = self.repo / "firmware" / "esp32s3"
+        self.project.mkdir(parents=True)
+        shutil.copyfile(PROJECT / "partitions.csv", self.project / "partitions.csv")
+
+        self._write(self.repo / "index.html", b"root index")
+        self._write(self.repo / "src" / "app.js", b"root app")
+        self._write(self.repo / "offsets" / "1.00.js", b"root offsets")
+
+        payloads = {
+            "elfldr-ps5-1360.elf": b"\x7fELF fixture ps5 elfldr",
+            "kexp_2026_05_25.bin": b"fixture kexp",
+            "nanodns.elf": b"\x7fELF fixture nanodns",
+            "shadowmountplus.elf": b"\x7fELF fixture shadowmountplus",
+            "kstuff.elf": b"\x7fELF fixture kstuff",
+        }
+        for name, data in payloads.items():
+            self._write(self.repo / "payloads" / name, data)
+        lock = {"payloads": []}
+        for name in prepare.UPSTREAM:
+            data = payloads[name]
+            lock["payloads"].append({
+                "file": name,
+                "label": name,
+                "repo": "fixture/" + name,
+                "tag": "v1",
+                "asset": name,
+                "release_url": "https://example.invalid/" + name,
+                "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            })
+        self._write(self.repo / "payloads" / "payloads.lock.json",
+                    (json.dumps(lock) + "\n").encode())
+
+        self.elnino = self.repo / "elnino"
+        self.elnino_index = (
+            b"<!doctype html>\n<html>\n<body>\n" + LOGO_LINE +
+            b"  <h1>ElNino</h1>\n</body>\n</html>\n"
+        )
+        elnino_files = {
+            "index.html": self.elnino_index,
+            "styles.css": b"body { color: white; }\n",
+            "elfldr.elf": b"\x7fELF fixture elnino elfldr",
+            "project-logo.png": b"large logo bytes",
+            "README.md": b"upstream readme",
+            "src/main.js": b"import './native/boot.fast.js';",
+            "src/core.js": b"core",
+            "src/native/boot.fast.js": b"boot fast",
+            "src/native/boot.js": b"duplicate boot",
+            "src/native/boot.original.js": b"original boot",
+            "src/poc/payload.js": b"payload",
+            "src/firmware/offsets/14.00.js": b"offsets",
+            "src/firmware/calibration/14.00.js": b"calibration",
+        }
+        for relative, data in elnino_files.items():
+            self._write(self.elnino / relative, data)
+        self._git("init", "-q")
+        self._git("add", "-A")
+        self._git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                  "commit", "-q", "-m", "fixture")
+        self.elnino_commit = self._git("rev-parse", "HEAD").decode().strip()
+
+    def _write(self, path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(data, str):
+            data = data.encode()
+        path.write_bytes(data)
+
+    def _git(self, *args):
+        return subprocess.run(["git", "-C", str(self.elnino), *args], check=True,
+                              capture_output=True).stdout
+
+    def test_stages_pruned_elnino_with_stripped_logo(self):
+        prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
+        site = self.project / "site"
+
+        staged = {path.relative_to(site).as_posix()
+                  for path in site.rglob("*") if path.is_file()}
+        self.assertEqual(staged, {
+            "index.html",
+            "src/app.js",
+            "offsets/1.00.js",
+            "payloads/elfldr-ps5-1360.elf",
+            "payloads/kexp_2026_05_25.bin",
+            "payloads/nanodns.elf",
+            "payloads/shadowmountplus.elf",
+            "payloads/kstuff.elf",
+            "elnino/index.html",
+            "elnino/styles.css",
+            "elnino/elfldr.elf",
+            "elnino/src/main.js",
+            "elnino/src/core.js",
+            "elnino/src/native/boot.fast.js",
+            "elnino/src/firmware/offsets/14.00.js",
+            "elnino/src/firmware/calibration/14.00.js",
+        })
+        for omitted in ("project-logo.png", "README.md", "src/native/boot.js",
+                        "src/native/boot.original.js", "src/poc/payload.js"):
+            self.assertFalse((site / "elnino" / omitted).exists(), omitted)
+
+        staged_index = (site / "elnino" / "index.html").read_bytes()
+        self.assertNotIn(b"project-logo", staged_index)
+        self.assertNotIn(LOGO_LINE, staged_index)
+        self.assertEqual(staged_index, self.elnino_index.replace(LOGO_LINE, b""))
+        self.assertEqual((self.elnino / "index.html").read_bytes(), self.elnino_index)
+        self.assertEqual((site / "elnino" / "elfldr.elf").read_bytes(),
+                         b"\x7fELF fixture elnino elfldr")
+        self.assertEqual((site / "elnino" / "src" / "native" / "boot.fast.js").read_bytes(),
+                         b"boot fast")
+
+        manifest = json.loads((self.project / "build-manifest.json").read_text())
+        self.assertIsInstance(manifest, list)
+        self.assertEqual({entry["path"] for entry in manifest}, staged)
+        for entry in manifest:
+            data = (site / entry["path"]).read_bytes()
+            self.assertEqual(entry["bytes"], len(data), entry["path"])
+            self.assertEqual(entry["sha256"], hashlib.sha256(data).hexdigest(),
+                             entry["path"])
+
+        elnino_manifest = {
+            entry["path"]: {"path": entry["path"], "bytes": entry["bytes"],
+                            "sha256": entry["sha256"]}
+            for entry in manifest if entry["path"].startswith("elnino/")
+        }
+        elnino_lock = json.loads((self.project / "elnino.lock.json").read_text())
+        self.assertEqual(set(elnino_lock), {"commit", "files"})
+        self.assertEqual(elnino_lock["commit"], self.elnino_commit)
+        self.assertEqual(len(elnino_lock["commit"]), 40)
+        self.assertEqual({entry["path"]: entry for entry in elnino_lock["files"]},
+                         elnino_manifest)
+        index_entry = elnino_manifest["elnino/index.html"]
+        self.assertEqual(index_entry["sha256"], hashlib.sha256(staged_index).hexdigest())
+        self.assertNotEqual(index_entry["sha256"],
+                            hashlib.sha256(self.elnino_index).hexdigest())
+
+    def test_missing_elnino_index_raises_clear_error(self):
+        (self.elnino / "index.html").unlink()
+        with self.assertRaisesRegex(SystemExit, r"elnino/index\.html.*submodule"):
+            prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
+        self.assertFalse((self.project / "site").exists())
+
+    def test_missing_logo_line_raises_clear_error(self):
+        changed = self.elnino_index.replace(LOGO_LINE, b"")
+        self._write(self.elnino / "index.html", changed)
+        with self.assertRaisesRegex(SystemExit, "ElNino logo line"):
+            prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
+        self.assertFalse((self.project / "site").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
