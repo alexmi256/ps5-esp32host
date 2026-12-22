@@ -110,58 +110,7 @@ jobs:
 
       - name: Verify the package
         working-directory: firmware/esp32s3
-        run: |
-          set -eu
-          stat -c '%s' dist/ps5-host-n16r8.bin | grep -qx 16777216
-          (cd dist && sha256sum -c SHA256SUMS)
-          python - <<'PY'
-          import hashlib, json, zipfile
-          from pathlib import Path
-          dist = Path("dist")
-          with zipfile.ZipFile(dist / "ps5-host-n16r8.zip") as archive:
-              names = sorted(archive.namelist())
-          assert names == sorted(["ps5-host-n16r8.bin", "SHA256SUMS", "flash.py",
-                                  "build-manifest.json", "FLASHING.md",
-                                  "payloads.lock.json", "elnino.lock.json"]), names
-          lock = json.loads((dist / "payloads.lock.json").read_text())
-          manifest = json.loads((dist / "build-manifest.json").read_text())
-          staged = {entry["path"]: entry for entry in manifest}
-          for entry in lock["payloads"]:
-              path = "payloads/" + entry["file"]
-              assert staged[path]["sha256"] == entry["sha256"], path
-
-          elnino_commit = lock.get("elnino_commit", "")
-          assert len(elnino_commit) == 40 and all(
-              char in "0123456789abcdef" for char in elnino_commit), elnino_commit
-          elnino_lock = json.loads((dist / "elnino.lock.json").read_text())
-          assert elnino_lock.get("commit") == elnino_commit, elnino_lock.get("commit")
-          elnino_files = {entry["path"]: entry for entry in elnino_lock.get("files", [])}
-          assert len(elnino_files) == 24, len(elnino_files)
-          staged_elnino = {path: entry for path, entry in staged.items()
-                           if path.startswith("elnino/")}
-          assert set(staged_elnino) == set(elnino_files), (
-              set(staged_elnino) ^ set(elnino_files))
-          site = Path("site")
-          on_disk = {path.relative_to(site).as_posix() for path in (site / "elnino").rglob("*")
-                     if path.is_file()}
-          assert on_disk == set(elnino_files), on_disk ^ set(elnino_files)
-          for path, entry in elnino_files.items():
-              assert staged_elnino[path]["bytes"] == entry["bytes"], path
-              assert staged_elnino[path]["sha256"] == entry["sha256"], path
-              data = (site / path).read_bytes()
-              assert len(data) == entry["bytes"], path
-              assert hashlib.sha256(data).hexdigest() == entry["sha256"], path
-          for required in ("index.html", "styles.css", "elfldr.elf",
-                           "src/native/boot.fast.js", "src/webkit/arw.js",
-                           "src/firmware/supported.js"):
-              assert (site / "elnino" / required).is_file(), required
-          for excluded in ("project-logo.png", "README.md", "src/native/boot.js",
-                           "src/native/boot.original.js", "src/poc/payload.js"):
-              assert not (site / "elnino" / excluded).exists(), excluded
-          print("payload lock matches staged files:", lock["release_tag"])
-          print("ElNino lock matches staged files:", elnino_commit[:7],
-                f"({len(elnino_files)} files)")
-          PY
+        run: python tools/verify_package.py
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
