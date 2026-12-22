@@ -23,7 +23,6 @@ PAYLOADS = ["elfldr-ps5-1360.elf", "kexp_2026_05_25.bin", "nanodns.elf",
             "shadowmountplus.elf", "kstuff.elf"]
 # Payloads fetched from upstream releases and pinned by payloads.lock.json.
 UPSTREAM = ("nanodns.elf", "shadowmountplus.elf", "kstuff.elf")
-LOCK = REPO / "payloads" / "payloads.lock.json"
 SITE_BUDGET_FRACTION = 0.70
 ELNINO_LOGO_LINE = b'<img class="project-logo" src="project-logo.png" alt="ElNino" />'
 ELNINO_EXCLUDED_JS = {
@@ -33,7 +32,8 @@ ELNINO_EXCLUDED_JS = {
 }
 
 
-def web_partition_bytes(project=PROJECT):
+def web_partition_bytes(project=None):
+    project = PROJECT if project is None else project
     for line in (project / "partitions.csv").read_text(encoding="utf-8").splitlines():
         fields = [field.strip() for field in line.split(",")]
         if len(fields) >= 5 and fields[0] == "web":
@@ -41,7 +41,8 @@ def web_partition_bytes(project=PROJECT):
     raise SystemExit("partitions.csv has no 'web' partition")
 
 
-def payload_lock(repo=REPO):
+def payload_lock(repo=None):
+    repo = REPO if repo is None else repo
     lock_file = repo / "payloads" / "payloads.lock.json"
     if not lock_file.is_file():
         raise SystemExit("Missing payloads/payloads.lock.json. Run "
@@ -101,7 +102,9 @@ def strip_elnino_logo(data):
     return b"".join(lines)
 
 
-def prepare(project=PROJECT, repo=REPO, generate_cert=True):
+def prepare(project=None, repo=None, generate_cert=True):
+    project = PROJECT if project is None else project
+    repo = REPO if repo is None else repo
     sources = source_paths(repo)
     lock = payload_lock(repo)
     elnino_commit_id = elnino_commit(repo / "elnino")
@@ -163,7 +166,8 @@ def prepare(project=PROJECT, repo=REPO, generate_cert=True):
         generate_certificate(project)
 
 
-def generate_certificate(project=PROJECT):
+def generate_certificate(project=None):
+    project = PROJECT if project is None else project
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
