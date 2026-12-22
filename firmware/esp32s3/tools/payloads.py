@@ -136,15 +136,20 @@ def web_partition_bytes() -> int:
     raise SystemExit("partitions.csv has no 'web' SPIFFS partition")
 
 
-def static_bytes() -> int:
-    """Bytes staged into the site partition that are not fetched payloads."""
-    total = (REPO / "index.html").stat().st_size
-    for folder in ("src", "offsets"):
-        total += sum(path.stat().st_size for path in sorted((REPO / folder).rglob("*.js")))
-    # The committed exploit payloads share the partition; keep one source of truth.
-    for name in prepare.PAYLOADS:
-        if name not in prepare.UPSTREAM:
-            total += (REPO / "payloads" / name).stat().st_size
+def static_bytes(repo: Path | None = None) -> int:
+    """Bytes staged into the site partition that are not fetched payloads.
+
+    Uses prepare.py's source list so the committed site, exploit payloads and
+    the pruned ElNino submodule stay in sync. CI runs this before prepare.py,
+    so sizes come straight from the source tree, not elnino.lock.json.
+    """
+    repo = REPO if repo is None else repo
+    total = 0
+    for path in prepare.source_paths(repo):
+        relative = path.relative_to(repo).as_posix()
+        if relative.startswith("payloads/") and path.name in prepare.UPSTREAM:
+            continue
+        total += len(prepare.staged_file_data(path, repo))
     return total
 
 
@@ -204,8 +209,11 @@ def fetch(specs_and_tags, token: str | None, directory: Path) -> dict:
     return {"payloads": entries}
 
 
-def summarize(entries: list[dict], budget: int, shared: int):
+def summarize(entries: list[dict], budget: int, shared: int,
+              elnino_commit: str | None = None):
     """Check the shared partition budget and derive release identifiers."""
+    if elnino_commit is None:
+        elnino_commit = prepare.elnino_commit(REPO / "elnino")
     total = sum(entry["size"] for entry in entries)
     used = total + shared
     limit = int(budget * SITE_BUDGET_FRACTION)
@@ -215,18 +223,25 @@ def summarize(entries: list[dict], budget: int, shared: int):
                          "payload.")
     versions = "-".join(f"{entry['label'].lower()}-{sanitize(entry['tag'])}"
                         for entry in entries)
-    tag = "esp32-n16r8-" + versions
+    short = elnino_commit[:7]
+    tag = f"esp32-n16r8-{versions}-elnino-{short}"
     sources = " + ".join(f"{entry['label']} {entry['tag']}" for entry in entries)
+    sources += f" + ElNino {short}"
     return tag, sources, used, limit, total
 
 
-def summary_text(entries, tag, sources, used, limit, total, shared) -> str:
+def summary_text(entries, tag, sources, used, limit, total, shared,
+                 elnino_commit: str | None = None) -> str:
     lines = [f"Bundled payloads ({len(entries)}): {total:,} bytes",
-             f"Committed site + exploit files: {shared:,} bytes",
-             f"SPIFFS site partition usage: {used:,} / {limit:,} bytes budget "
-             f"({used / limit:.1%})",
-             f"Release tag: {tag}",
-             f"Sources: {sources}"]
+             f"Committed site + exploit files: {shared:,} bytes"]
+    if elnino_commit:
+        lines.append(f"ElNino commit: {elnino_commit[:7]} ({elnino_commit})")
+    lines.extend([
+        f"SPIFFS site partition usage: {used:,} / {limit:,} bytes budget "
+        f"({used / limit:.1%})",
+        f"Release tag: {tag}",
+        f"Sources: {sources}",
+    ])
     return "\n".join(lines)
 
 
@@ -255,13 +270,15 @@ def main(argv: list[str] | None = None) -> int:
     lock = fetch(pairs, token, directory)
     entries = lock["payloads"]
     budget = web_partition_bytes()
-    shared = static_bytes()
-    tag, sources, used, limit, total = summarize(entries, budget, shared)
+    elnino_commit = prepare.elnino_commit(REPO / "elnino")
+    shared = static_bytes(REPO)
+    tag, sources, used, limit, total = summarize(entries, budget, shared, elnino_commit)
     lock.update({"generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                  "site_partition_bytes": budget, "static_bytes": shared,
-                 "payload_bytes": total, "release_tag": tag})
+                 "payload_bytes": total, "elnino_commit": elnino_commit,
+                 "release_tag": tag})
     write_atomic(Path(args.summary), (json.dumps(lock, indent=2) + "\n").encode())
-    print(summary_text(entries, tag, sources, used, limit, total, shared))
+    print(summary_text(entries, tag, sources, used, limit, total, shared, elnino_commit))
     if args.github_output:
         with open(args.github_output, "a", encoding="utf-8") as output:
             output.write(f"tag={tag}\nsources={sources}\nversions={tag[len('esp32-n16r8-'):]}\n"
