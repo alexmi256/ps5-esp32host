@@ -4,10 +4,15 @@ The PS5 payloads that come from third-party releases are pinned in
 ``payloads/payloads.lock.json``; staging refuses to run if the files on disk do
 not match that lock, so every image can be traced to exact upstream releases.
 Refresh them with ``python tools/payloads.py`` before building.
+
+The ElNino submodule is pruned to its runtime files and its pinned commit and
+staged file hashes are recorded in ``elnino.lock.json``.
 """
 import hashlib
 import ipaddress
 import json
+import string
+import subprocess
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,21 +25,28 @@ PAYLOADS = ["elfldr-ps5-1360.elf", "kexp_2026_05_25.bin", "nanodns.elf",
 UPSTREAM = ("nanodns.elf", "shadowmountplus.elf", "kstuff.elf")
 LOCK = REPO / "payloads" / "payloads.lock.json"
 SITE_BUDGET_FRACTION = 0.70
+ELNINO_LOGO_LINE = b'<img class="project-logo" src="project-logo.png" alt="ElNino" />'
+ELNINO_EXCLUDED_JS = {
+    "src/native/boot.js",
+    "src/native/boot.original.js",
+    "src/poc/payload.js",
+}
 
 
-def web_partition_bytes():
-    for line in (PROJECT / "partitions.csv").read_text(encoding="utf-8").splitlines():
+def web_partition_bytes(project=PROJECT):
+    for line in (project / "partitions.csv").read_text(encoding="utf-8").splitlines():
         fields = [field.strip() for field in line.split(",")]
         if len(fields) >= 5 and fields[0] == "web":
             return int(fields[4], 0)
     raise SystemExit("partitions.csv has no 'web' partition")
 
 
-def payload_lock():
-    if not LOCK.is_file():
+def payload_lock(repo=REPO):
+    lock_file = repo / "payloads" / "payloads.lock.json"
+    if not lock_file.is_file():
         raise SystemExit("Missing payloads/payloads.lock.json. Run "
                          "'python tools/payloads.py' to fetch the bundled PS5 payloads.")
-    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    lock = json.loads(lock_file.read_text(encoding="utf-8"))
     entries = {entry["file"]: entry for entry in lock.get("payloads", [])}
     missing = [name for name in UPSTREAM if name not in entries]
     if missing:
@@ -43,12 +55,57 @@ def payload_lock():
     return entries
 
 
-def prepare():
-    lock = payload_lock()
-    sources = [REPO / "index.html"]
+def elnino_sources(elnino):
+    index = elnino / "index.html"
+    if not index.is_file() or index.is_symlink():
+        raise SystemExit("Missing elnino/index.html; initialize the ElNino submodule "
+                         "(git submodule update --init elnino).")
+    sources = [index, elnino / "styles.css", elnino / "elfldr.elf"]
+    for path in sorted((elnino / "src").rglob("*.js")):
+        if path.relative_to(elnino).as_posix() in ELNINO_EXCLUDED_JS:
+            continue
+        sources.append(path)
+    return sources
+
+
+def source_paths(repo):
+    sources = [repo / "index.html"]
     for folder in ("src", "offsets"):
-        sources.extend(sorted((REPO / folder).rglob("*.js")))
-    sources.extend(REPO / "payloads" / name for name in PAYLOADS)
+        sources.extend(sorted((repo / folder).rglob("*.js")))
+    sources.extend(repo / "payloads" / name for name in PAYLOADS)
+    sources.extend(elnino_sources(repo / "elnino"))
+    return sources
+
+
+def elnino_commit(elnino):
+    try:
+        result = subprocess.run(["git", "-C", str(elnino), "rev-parse", "HEAD"],
+                                check=True, capture_output=True, text=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit("Cannot read the ElNino commit; initialize the ElNino "
+                         "submodule (git submodule update --init elnino).") from exc
+    commit = result.stdout.strip()
+    if len(commit) != 40 or any(char not in string.hexdigits for char in commit):
+        raise SystemExit("Invalid ElNino commit from git: " + commit)
+    return commit
+
+
+def strip_elnino_logo(data):
+    lines = data.splitlines(keepends=True)
+    matching = [index for index, line in enumerate(lines)
+                if line.strip() == ELNINO_LOGO_LINE]
+    if len(matching) != 1:
+        raise SystemExit("Expected exactly one ElNino logo line in elnino/index.html; "
+                         "upstream layout changed.")
+    del lines[matching[0]]
+    return b"".join(lines)
+
+
+def prepare(project=PROJECT, repo=REPO, generate_cert=True):
+    sources = source_paths(repo)
+    lock = payload_lock(repo)
+    elnino_commit_id = elnino_commit(repo / "elnino")
+    staged_sources = []
     size = 0
     for path in sources:
         if not path.is_file() or path.is_symlink():
@@ -61,48 +118,58 @@ def prepare():
                                  f"{pinned['repo']} {pinned['tag']}; rerun tools/payloads.py")
         if path.suffix == ".elf" and data[:4] != b"\x7fELF":
             raise SystemExit("Invalid ELF: " + str(path))
-        if len(path.relative_to(REPO).as_posix().encode()) + 2 >= 128:
+        relative = path.relative_to(repo)
+        if relative.as_posix() == "elnino/index.html":
+            data = strip_elnino_logo(data)
+        if len(relative.as_posix().encode()) + 2 >= 128:
             raise SystemExit("SPIFFS filename too long: " + str(path))
         size += len(data)
+        staged_sources.append((path, relative, data))
     # Leave ample filesystem metadata/headroom; firmware is in another partition.
-    budget = web_partition_bytes() * SITE_BUDGET_FRACTION
+    budget = web_partition_bytes(project) * SITE_BUDGET_FRACTION
     if size > budget:
         raise SystemExit(f"Static files use {size:,} bytes of the {int(budget):,}-byte "
                          "conservative SPIFFS storage budget.")
-    stage = PROJECT / "site"
-    if stage.is_symlink() or stage.resolve().parent != PROJECT.resolve():
+    stage = project / "site"
+    if stage.is_symlink() or stage.resolve().parent != project.resolve():
         raise SystemExit("Unsafe staging directory")
     if stage.exists():
         shutil.rmtree(stage)  # Only the verified, generated project/site directory.
     stage.mkdir()
     manifest = []
-    for path in sources:
-        relative = path.relative_to(REPO)
+    elnino_files = []
+    for path, relative, data in staged_sources:
         target = stage / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, target)
-        entry = {"path": relative.as_posix(), "bytes": path.stat().st_size,
-                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        target.write_bytes(data)
+        entry = {"path": relative.as_posix(), "bytes": len(data),
+                 "sha256": hashlib.sha256(data).hexdigest()}
         if path.name in UPSTREAM:
             pinned = lock[path.name]
             entry["upstream"] = {key: pinned[key] for key in
                                  ("label", "repo", "tag", "asset", "release_url")}
         manifest.append(entry)
-    (PROJECT / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        if relative.parts[0] == "elnino":
+            elnino_files.append({key: entry[key] for key in ("path", "bytes", "sha256")})
+    (project / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    elnino_lock = {"commit": elnino_commit_id,
+                   "files": sorted(elnino_files, key=lambda entry: entry["path"])}
+    (project / "elnino.lock.json").write_text(json.dumps(elnino_lock, indent=2) + "\n")
     versions = ", ".join(f"{lock[name]['label']} {lock[name]['tag']}" for name in UPSTREAM)
-    print(f"Staged {len(sources)} files, {size:,} bytes of the {int(budget):,}-byte "
+    print(f"Staged {len(staged_sources)} files, {size:,} bytes of the {int(budget):,}-byte "
           f"SPIFFS site budget ({size / budget:.0%}). Bundled payloads: {versions}. "
           "Certificate ready.")
-    generate_certificate()
+    if generate_cert:
+        generate_certificate(project)
 
 
-def generate_certificate():
+def generate_certificate(project=PROJECT):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID
 
-    certs = PROJECT / "certs"
+    certs = project / "certs"
     certs.mkdir(exist_ok=True)
     key_file, cert_file = certs / "server.key", certs / "server.crt"
     if key_file.exists() and cert_file.exists():

@@ -6,4 +6,5 @@
 /sdkconfig.old
 /managed_components/
 /build-manifest.json
+/elnino.lock.json
 __pycache__/
