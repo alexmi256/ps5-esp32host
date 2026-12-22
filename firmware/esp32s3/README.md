@@ -136,6 +136,40 @@ The merged image and ZIP are written under `dist/`. Or flash directly from the
 ESP-IDF terminal with `idf.py -p COM5 flash monitor`. The SPIFFS image is included
 automatically. For an out-of-tree build, pass its directory to tools/package.py.
 
+## Updating ElNino (new firmware support)
+
+When [BreadJS/elnino](https://github.com/BreadJS/elnino) adds support for a new PS5 firmware (for example 14.20), bump the submodule, update the docs, and rebuild:
+
+1. **Bump the submodule.** From the repository root, fetch upstream and check out the new commit (or track upstream's default branch), then commit the updated `elnino` gitlink:
+
+   ```bash
+   git -C elnino fetch origin
+   git -C elnino checkout <upstream-commit-or-tag>
+   # or, to take upstream's default branch:
+   # git submodule update --remote elnino
+
+   git add elnino
+   git commit -m "Bump ElNino to <short-sha>"
+   ```
+
+   Staging writes the new commit and hashes of every staged ElNino file into `elnino.lock.json`; `payloads.py` records the same commit as `elnino_commit` in `payloads/payloads.lock.json`. The release tag gets a new `-elnino-<short-sha>` suffix.
+
+2. **Update the supported firmware statements.** Check `elnino/README.md` and `elnino/src/firmware/supported.js`, then update the supported ranges in the root `README.md`, `firmware/esp32s3/README.md` and `firmware/esp32s3/FLASHING.md`. Only advertise versions upstream marks supported; keep work-in-progress versions out of the supported list. The root page already routes all 14.x consoles to `/elnino/` and ElNino's `SUPPORTED_FIRMWARES` list decides what its page accepts, so router and host code normally need no change.
+
+3. **Check the staging and budget locally.** Run the check gate and `prepare.py` (after `tools/payloads.py` has populated the bundled payloads):
+
+   ```bash
+   bash tools/check.sh
+   cd firmware/esp32s3
+   python3 tools/prepare.py
+   ```
+
+   Confirm the pruned ElNino staging still stays under 70 % of the `web` SPIFFS partition. If upstream adds or removes runtime files, review `tools/prepare.py`'s ElNino selection (`elnino_sources`), logo strip and `ELNINO_EXCLUDED_JS` exclusions, and inspect `elnino.lock.json`. Package verification (`tools/verify_package.py`) checks that the manifest, lock and staged files agree by hash and enforces the required/excluded ElNino path lists.
+
+4. **Publish and flash.** Push a PR first: CI builds, packages and verifies the image and uploads a workflow artifact, but does not publish. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow** with the three payload tag inputs empty to take each project's newest stable release (fill one in only to pin or roll back a payload). The new release tag ends with the new `-elnino-<short-sha>`. Download the release ZIP and flash it as described in [FLASHING.md](FLASHING.md), or flash the `.bin` at `0x0`.
+
+14.2x payload delivery (nanoDNS, kstuff and ShadowMountPlus over loopback `:9021`) remains separate and out of scope until an ElNino payload sender and compatible payload releases exist.
+
 ## Flash layout
 
 | Partition | Offset | Size |

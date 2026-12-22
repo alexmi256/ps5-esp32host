@@ -155,6 +155,40 @@ to build past 70 % of it, and the combined staged set currently uses about
 7.5 MiB (5.5 MiB of payloads), leaving roughly 1.5 MiB under that 70 % budget
 before a layout change is needed.
 
+## Updating ElNino (new firmware support)
+
+When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new PS5 firmware (for example 14.20), update the submodule pin, the supported-version docs, and then publish a new image:
+
+1. **Bump the submodule.** Fetch upstream and check out the new commit, or track upstream's default branch, then commit the updated `elnino` gitlink in this repository:
+
+   ```bash
+   git -C elnino fetch origin
+   git -C elnino checkout <upstream-commit-or-tag>
+   # or, to take upstream's default branch:
+   # git submodule update --remote elnino
+
+   git add elnino
+   git commit -m "Bump ElNino to <short-sha>"
+   ```
+
+   Staging regenerates `elnino.lock.json` with the new commit and staged file hashes, and `payloads.py` writes the same commit as `elnino_commit` in `payloads/payloads.lock.json`. The published release tag therefore ends with the new `-elnino-<short-sha>`.
+
+2. **Update the supported firmware docs.** Compare `elnino/README.md` and `elnino/src/firmware/supported.js` with the current statements in `README.md`, `firmware/esp32s3/README.md` and `firmware/esp32s3/FLASHING.md`. Once upstream marks a version supported (for example 14.20), add it to those three files; do **not** advertise versions upstream still marks work-in-progress. The root page already sends every 14.x console to `/elnino/`, and ElNino's `SUPPORTED_FIRMWARES` list gates its own page, so no router or host code change is normally needed.
+
+3. **Validate locally.** Run the check gate and stage the site to confirm the pruned ElNino files still fit the 70 % SPIFFS budget:
+
+   ```bash
+   bash tools/check.sh
+   cd firmware/esp32s3
+   python3 tools/prepare.py   # run python3 tools/payloads.py first if payloads are missing
+   ```
+
+   `prepare.py` prints the staged file count, byte size and percentage of the budget. If upstream added or removed staged runtime files, review its ElNino selection and exclusions (`elnino_sources`, the logo line strip, and `ELNINO_EXCLUDED_JS`) and the regenerated `elnino.lock.json`. Package verification checks hash agreement plus required and excluded ElNino paths, so update those lists if the runtime layout changes intentionally.
+
+4. **Push a PR, publish, and flash.** Push the submodule bump and doc updates on a PR; CI builds and verifies the image and uploads a workflow artifact without publishing. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow**, leaving the payload tag fields empty to resolve the newest stable payload releases (or fill one in to pin/roll back a payload). The resulting release tag includes the new ElNino short SHA. Download the release ZIP or `.bin` and flash it as described in [FLASHING.md](firmware/esp32s3/FLASHING.md).
+
+ElNino payload delivery for 14.2x remains separate and out of scope until an ElNino-side sender and compatible payload releases exist: there is still no sender for nanoDNS, kstuff or ShadowMountPlus over loopback `:9021`.
+
 ## Troubleshooting and source build
 
 From a computer joined to `PS5-Host`, open `http://192.168.4.1/status` or run:
