@@ -104,3 +104,14 @@ tag includes the ElNino short commit (for example `...-elnino-510328a`).
 
 Run `bash tools/check.sh` from the repository root before building. Full build
 and payload-pinning/publishing instructions are in [README.md](README.md).
+
+When upstream ElNino marks a new PS5 firmware supported, bump the `elnino`
+submodule, update the supported firmware statements here and in the two
+READMEs (only advertise versions upstream marks supported, not WIP entries),
+validate with `bash tools/check.sh` and
+`python3 firmware/esp32s3/tools/prepare.py`, then publish
+via the **Build ESP32-S3 firmware** workflow and flash the new release. The full
+step-by-step procedure is under "Updating ElNino (new firmware support)" in the
+root [README.md](../../README.md) and
+[firmware/esp32s3/README.md](README.md). 14.2x payload delivery remains
+separate and out of scope until a sender and compatible payload releases exist.
