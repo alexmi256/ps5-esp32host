@@ -13,6 +13,12 @@
 </head>
 <body>
   <div id="console"></div>
+  <script>
+    const uaMatch = /PlayStation 5\/(\d+\.\d+)/.exec(navigator.userAgent);
+    if (uaMatch && parseInt(uaMatch[1], 10) >= 14) {
+      location.replace('/elnino/');
+    }
+  </script>
   <script src="./src/firmware.js"></script>
   <script src="./src/main.js"></script>
   <script src="./src/rop.js"></script>
