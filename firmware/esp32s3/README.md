@@ -53,8 +53,9 @@ clone; this subdirectory is not standalone and `prepare.py` needs `elnino/`.
 
 ```bash
 git clone --recursive https://github.com/alexmi256/ps5-esp32host.git
-# or, in an existing clone:
-git submodule update --init --recursive
+cd ps5-esp32host
+# In an existing clone, run this instead of the clone above:
+# git submodule update --init --recursive
 
 bash tools/check.sh          # run the local DNS/Python check gate from repo root
 
