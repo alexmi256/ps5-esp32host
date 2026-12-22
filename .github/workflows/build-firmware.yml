@@ -33,6 +33,7 @@ on:
       - "src/**"
       - "offsets/**"
       - "payloads/**"
+      - "elnino"
       - "index.html"
       - ".github/workflows/build-firmware.yml"
 
@@ -49,6 +50,8 @@ jobs:
     container: espressif/idf:v5.4.2
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       # GitHub runs step commands without the image entrypoint, so export.sh is
       # not applied for us: carry the toolchain environment into later steps.
