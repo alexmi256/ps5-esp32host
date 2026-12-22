@@ -145,7 +145,7 @@ firmware → Run workflow** and leave the three tag fields empty. The run resolv
 the newest stable release of each project, downloads the ELF assets, builds the
 firmware in the ESP-IDF 5.4.2 container, verifies the package, and publishes a
 release whose tag names the payload set and the ElNino short commit (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.04-shadowmountplus-1.7beta12-elnino-510328a`).
+`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta12-elnino-510328a`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
