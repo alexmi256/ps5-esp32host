@@ -181,8 +181,8 @@ git submodule update --init --recursive
 
 Run `bash tools/check.sh` from the repository root before building. The check
 runs the DNS parser test, Python syntax checks and Python unit tests. Run
-`python tools/payloads.py` once to download the bundled payloads before the
-first local build. See the [ESP-IDF source-build instructions](firmware/esp32s3/README.md)
+`python firmware/esp32s3/tools/payloads.py` once to download the bundled
+payloads before the first local build. See the [ESP-IDF source-build instructions](firmware/esp32s3/README.md)
 for staging, pruning and packaging details.
 
 This repository packages the Relapse exploit for ESP32 hosting. Original project:
