@@ -81,12 +81,19 @@ static esp_err_t serve_file(httpd_req_t *request)
         httpd_resp_set_type(request, "application/json");
         return httpd_resp_sendstr(request, "{\"host\":\"PS5-Host\",\"ip\":\"192.168.4.1\",\"dhcp\":true,\"offline\":true}");
     }
+    if (!strcmp(uri, "/elnino")) {
+        httpd_resp_set_status(request, "302 Found");
+        httpd_resp_set_hdr(request, "Location", "/elnino/");
+        return httpd_resp_send(request, NULL, 0);
+    }
     if (strstr(uri, "..") || strchr(uri, '%') || strchr(uri, '\\'))
         return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid path");
-    const char *relative = !strcmp(uri, "/") ? "/index.html" : uri;
+    const char *relative = !strcmp(uri, "/") ? "/index.html" :
+                           !strcmp(uri, "/elnino/") ? "/elnino/index.html" : uri;
     // Only published site assets are exposed; certs are embedded in the app.
     if (strcmp(relative, "/index.html") && strncmp(relative, "/src/", 5) &&
-        strncmp(relative, "/offsets/", 9) && strncmp(relative, "/payloads/", 10))
+        strncmp(relative, "/offsets/", 9) && strncmp(relative, "/payloads/", 10) &&
+        strncmp(relative, "/elnino/", 8))
         return httpd_resp_send_err(request, HTTPD_404_NOT_FOUND, "Not found");
     char path[208];
     snprintf(path, sizeof(path), "/web%s", relative);
