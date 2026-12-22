@@ -1,10 +1,31 @@
-# PS5 ESP32 Host — Relapse Exploit
+# PS5 ESP32 Host — Relapse and ElNino
 
-**Supported firmware: 7.00 through 13.60.**
+**Supported firmware:**
 
-A standalone Wi-Fi host for the **Relapse exploit**, built for the
-**ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB octal PSRAM)**. The ESP32 serves the
-exploit page and payload files; the exploit itself runs on the PS5.
+- **Relapse:** 7.00 through 13.60
+- **ElNino:** 14.22 and 14.23
+
+A standalone Wi-Fi host for the **Relapse** and **ElNino** PS5 exploit chains,
+built for the **ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB octal PSRAM)**. The
+ESP32 serves both exploit sites and their payload files; the exploit itself runs
+on the PS5.
+
+The homepage inspects the PS5 browser's user agent and automatically redirects
+any **14.x** console to `/elnino/`. Relapse serves **7.00 through 13.60**;
+ElNino supports **14.22 and 14.23**. Upstream ElNino also carries work-in-progress
+entries for 14.00, 14.10 and 14.20, which are **not** supported here and are not
+advertised as supported. Other 14.x versions land on ElNino's unsupported page.
+
+ElNino comes from [BreadJS/elnino](https://github.com/BreadJS/elnino) and is
+pinned in this repository as a git submodule (`elnino/`, declared in
+`.gitmodules`). The exact upstream commit is recorded in the build's
+`elnino.lock.json` and `payloads.lock.json` and in the release tag, which ends
+with `-elnino-<short-sha>`.
+
+**14.2x payload delivery is not included in this integration:** there is no
+payload sender yet for the ElNino chain, and upstream payload ranges may not
+cover 14.2x. ElNino runs its own chain; the Relapse R2 payload flow below does
+not apply to 14.x consoles.
 
 ## Download and flash
 
@@ -17,7 +38,8 @@ release names the PS5 payload versions it bundles and ships:
 | `ps5-host-n16r8.zip` | Extract on Windows and run `py flash.py --port COM5` (recommended) |
 | `ps5-host-n16r8.bin` | Complete 16 MB image for `esptool`/ESP-IDF at offset `0x0` |
 | `SHA256SUMS` | `sha256sum -c SHA256SUMS` for the image |
-| `payloads.lock.json` | Exact upstream releases baked into that build |
+| `payloads.lock.json` | Exact upstream releases and ElNino commit baked into that build |
+| `elnino.lock.json` | ElNino commit and hashes of its staged runtime files |
 
 1. Download `ps5-host-n16r8.zip` from the newest release and extract it on your
    Windows computer.
@@ -66,15 +88,19 @@ one is offered. If automatic DNS does not work, use `192.168.4.1` as primary DNS
 The hotspot has no Internet connection, so an Internet/PSN test can fail while
 local hosting works.
 
-After the exploit starts the ELF loader, press **R2** to send:
+On Relapse firmware (7.00–13.60), after the exploit starts the ELF loader,
+press **R2** to send:
 
 1. `nanodns.elf`
 2. `shadowmountplus.elf`
 3. `kstuff.elf`
 
-The firmware range describes Relapse support; individual payload compatibility
-and exploit stability can vary. Hosting the page does not guarantee a successful
-exploit run. Reload or reboot the console if the exploit stalls or crashes.
+On ElNino firmware (14.22/14.23), the console is redirected to `/elnino/` and
+the ElNino chain runs automatically; there is no R2 payload sender for this
+chain yet. The firmware ranges describe exploit support; individual payload
+compatibility and exploit stability can vary. Hosting the page does not
+guarantee a successful exploit run. Reload or reboot the console if the
+exploit stalls or crashes.
 
 ## What runs on the board
 
@@ -100,19 +126,34 @@ downloads them from their upstream releases and pins tag, size and SHA-256 in
 | `kstuff.elf` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng/releases) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases) |
 
+The image also serves the ElNino chain from the pinned
+[BreadJS/elnino](https://github.com/BreadJS/elnino) submodule. It provides the
+ElNino site and its exact upstream `elfldr.elf` under `/elnino/`; payload
+delivery for 14.2x is not part of this integration yet.
+
+`prepare.py` stages only the ElNino runtime subset: it omits
+`project-logo.png`, `README.md`, the debug boot duplicates
+`src/native/boot.js` and `src/native/boot.original.js`, and
+`src/poc/payload.js`. It records the submodule commit and hashes of those
+staged files in `elnino.lock.json`, and `payloads.py` writes the same
+`elnino_commit` into `payloads.lock.json`. Both lock files are packaged with
+each release. The release tag now ends in `-elnino-<short-sha>` so the ElNino
+revision is part of the release identity.
+
 To publish an image with the newest of each, open **Actions → Build ESP32-S3
 firmware → Run workflow** and leave the three tag fields empty. The run resolves
 the newest stable release of each project, downloads the ELF assets, builds the
 firmware in the ESP-IDF 5.4.2 container, verifies the package, and publishes a
-release whose tag names the payload set (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.04-shadowmountplus-1.7beta12`).
+release whose tag names the payload set and the ElNino short commit (for example
+`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.04-shadowmountplus-1.7beta12-elnino-510328a`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
-All three payloads plus the site must fit the 12.94 MiB read-only SPIFFS
-partition. Staging refuses to build past 70 % of it, and the current set uses
-about 6.4 MiB (5.5 MiB of payloads), so there is room for roughly 3 MiB of extra
-payload growth before a layout change is needed.
+All three upstream payloads plus the committed exploit files, site and pruned
+ElNino files must fit the 12.94 MiB read-only SPIFFS partition. Staging refuses
+to build past 70 % of it, and the combined staged set currently uses about
+7.5 MiB (5.5 MiB of payloads), leaving roughly 1.5 MiB under that 70 % budget
+before a layout change is needed.
 
 ## Troubleshooting and source build
 
@@ -129,10 +170,22 @@ connection at 115200 baud.
 
 See the [full flashing guide](firmware/esp32s3/FLASHING.md) and
 [ESP-IDF source-build instructions](firmware/esp32s3/README.md).
-Clone the whole repository to build; the firmware uses the root `src`, `offsets`
-and `payloads` folders. Run `python tools/payloads.py` once to download the
-bundled payloads before the first local build.
+Clone the whole repository with its submodule to build; the firmware uses the
+root `src`, `offsets`, `payloads` and `elnino` folders:
+
+```bash
+git clone --recursive https://github.com/alexmi256/ps5-esp32host.git
+# or, in an existing clone:
+git submodule update --init --recursive
+```
+
+Run `bash tools/check.sh` from the repository root before building. The check
+runs the DNS parser test, Python syntax checks and Python unit tests. Run
+`python firmware/esp32s3/tools/payloads.py` once to download the bundled
+payloads before the first local build. See the [ESP-IDF source-build instructions](firmware/esp32s3/README.md)
+for staging, pruning and packaging details.
 
 This repository packages the Relapse exploit for ESP32 hosting. Original project:
 [ntfargo/Relapse-Exploit](https://github.com/ntfargo/Relapse-Exploit).
+It also bundles ElNino from [BreadJS/elnino](https://github.com/BreadJS/elnino).
 See [LICENSE](LICENSE).
