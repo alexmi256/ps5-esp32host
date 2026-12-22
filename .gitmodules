@@ -1,0 +1,3 @@
+[submodule "elnino"]
+	path = elnino
+	url = https://github.com/BreadJS/elnino.git
