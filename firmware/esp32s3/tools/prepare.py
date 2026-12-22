@@ -102,6 +102,14 @@ def strip_elnino_logo(data):
     return b"".join(lines)
 
 
+def staged_file_data(path, repo):
+    """Return the exact bytes that will be staged for ``path``."""
+    data = path.read_bytes()
+    if path.relative_to(repo).as_posix() == "elnino/index.html":
+        data = strip_elnino_logo(data)
+    return data
+
+
 def prepare(project=None, repo=None, generate_cert=True):
     project = PROJECT if project is None else project
     repo = REPO if repo is None else repo
@@ -113,7 +121,7 @@ def prepare(project=None, repo=None, generate_cert=True):
     for path in sources:
         if not path.is_file() or path.is_symlink():
             raise SystemExit("Missing or symlinked source: " + str(path))
-        data = path.read_bytes()
+        data = staged_file_data(path, repo)
         if path.name in UPSTREAM:
             pinned = lock[path.name]
             if len(data) != pinned["size"] or hashlib.sha256(data).hexdigest() != pinned["sha256"]:
@@ -122,8 +130,6 @@ def prepare(project=None, repo=None, generate_cert=True):
         if path.suffix == ".elf" and data[:4] != b"\x7fELF":
             raise SystemExit("Invalid ELF: " + str(path))
         relative = path.relative_to(repo)
-        if relative.as_posix() == "elnino/index.html":
-            data = strip_elnino_logo(data)
         if len(relative.as_posix().encode()) + 2 >= 128:
             raise SystemExit("SPIFFS filename too long: " + str(path))
         size += len(data)

@@ -61,7 +61,7 @@ def notes(lock: dict, checksums: str, repo: str, sha: str) -> str:
     static_bytes = lock.get("static_bytes", 0)
     partition = lock.get("site_partition_bytes", 0)
     usage = (payload_bytes + static_bytes) / partition if partition else 0
-    return "\n".join([
+    lines = [
         "Ready-to-flash ESP32-S3-WROOM-1 **N16R8** (16 MB flash, 8 MB PSRAM) image.",
         "",
         "## Flash it",
@@ -80,6 +80,11 @@ def notes(lock: dict, checksums: str, repo: str, sha: str) -> str:
         *rows,
         "",
         f"Payload set: `{lock.get('release_tag', '')}`  ",
+    ]
+    elnino_commit = lock.get("elnino_commit")
+    if elnino_commit:
+        lines.append(f"ElNino commit: `{elnino_commit}`  ")
+    lines.extend([
         f"Site partition usage: {payload_bytes + static_bytes:,} bytes "
         f"({payload_bytes:,} payload + {static_bytes:,} site/exploit) of "
         f"{partition:,} bytes, {usage:.0%}.",
@@ -87,6 +92,7 @@ def notes(lock: dict, checksums: str, repo: str, sha: str) -> str:
         f"Image SHA-256: `{image}` (also in `SHA256SUMS`).",
         f"Built from `{repo}` commit `{sha}` with ESP-IDF 5.4.2.",
     ])
+    return "\n".join(lines)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:

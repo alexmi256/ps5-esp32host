@@ -29,11 +29,17 @@ shutil.copyfile(project / "tools" / "flash.py", dist / "flash.py")
 shutil.copyfile(project / "build-manifest.json", dist / "build-manifest.json")
 shutil.copyfile(project / "FLASHING.md", dist / "FLASHING.md")
 members = [image.name, "SHA256SUMS", "flash.py", "build-manifest.json", "FLASHING.md"]
-# The payload lock records the exact upstream releases baked into the image.
+# The locks record the exact upstream releases and ElNino commit baked in.
 lock = project.parents[1] / "payloads" / "payloads.lock.json"
-if lock.is_file():
-    shutil.copyfile(lock, dist / "payloads.lock.json")
-    members.append("payloads.lock.json")
+if not lock.is_file():
+    raise SystemExit("Missing payloads/payloads.lock.json; run tools/payloads.py first.")
+shutil.copyfile(lock, dist / "payloads.lock.json")
+members.append("payloads.lock.json")
+elnino_lock = project / "elnino.lock.json"
+if not elnino_lock.is_file():
+    raise SystemExit("Missing elnino.lock.json; run tools/prepare.py first.")
+shutil.copyfile(elnino_lock, dist / "elnino.lock.json")
+members.append("elnino.lock.json")
 # Explicit members keep reruns from including an earlier archive inside itself.
 import zipfile
 with zipfile.ZipFile(dist / "ps5-host-n16r8.zip", "w", zipfile.ZIP_DEFLATED) as archive:
