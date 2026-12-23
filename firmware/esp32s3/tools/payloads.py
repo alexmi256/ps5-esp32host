@@ -62,9 +62,12 @@ class Spec:
 
 
 SPECS: tuple[Spec, ...] = (
-    # Upstream ElKerninoStuff (formerly kstuff-ng) release, primary target
-    # 14.23 no-TF. Fetch the release asset plus its .sha256 sidecar directly.
-    Spec("kstuff.elf", "Fenix46/kstuff-ng-14.23", "kstuff.elf", "kstuff-ng"),
+    # ElKerninoStuff (formerly kstuff-ng) candidate fork build: 14.20 FPKG
+    # profile rows cloned from 14.23 to test FPKG launching on 14.20 consoles.
+    # Based on upstream Fenix46/kstuff-ng-14.23 v0.1.1 (commit 1df18a5),
+    # candidate commit 5e2054f. Experimental test build: may work or may panic.
+    # Fetch the release asset plus its .sha256 sidecar directly.
+    Spec("kstuff.elf", "alexmi256/kstuff-ng-14.23", "kstuff.elf", "kstuff-ng"),
     Spec("shadowmountplus.elf", "drakmor/ShadowMountPlus",
          "ShadowMountPlus_{tag}.zip", "ShadowMountPlus",
          archive_member="shadowmountplus.elf", allow_prerelease=True),

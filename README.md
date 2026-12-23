@@ -27,7 +27,7 @@ sequence: it waits 15 seconds for `elfldr` and the console to settle, then makes
 same-origin requests to the board: `/send-payloads?file=hello_world.elf`, polls
 `/relay-status` until that relay is `done` or `error` (elfldr download/spawn
 complete), pauses 10 seconds, then requests `/send-payloads?file=kstuff.elf`
-(ElKerninoStuff 0.1.1) and polls its status too. `hello_world.elf` lets this
+(ElKerninoStuff 0.1.1-candidate-14.20) and polls its status too. `hello_world.elf` lets this
 test build check the relay-completion timing and 10-second pause.
 `shadowmountplus.elf` stays bundled and allowlisted but is not auto-sent in
 this test build; it can still be sent manually with `/send-payloads?file=...`.
@@ -35,10 +35,11 @@ For each request the board issues elfldr's HTTP loader request
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's DHCP IP
 on port 9021. The page no longer performs post-boot console network calls:
 those native syscall/arena calls were removed after they triggered
-CE-108262-9. On 14.20, kstuff's core offsets exist but its FPKG profile table
-has no 14.20 entry, so FPKG installs may work while launching installed FPKGs
-fails with FPKG patching disabled; see the "14.20 FPKG limitation" section
-below. ShadowMountPlus 1.7beta14a declares support for 14.00–14.42. The sender
+CE-108262-9. This test build bundles the experimental kstuff candidate
+`candidate-14.20-5e2054f`, which clones the 14.23 FPKG profile rows for 14.20
+to test whether FPKG launching works on a 14.20 console (stock v0.1.1 has no
+14.20/14.22 profile rows, so FPKG patching is disabled on 14.20); see the
+"14.20 FPKG profile candidate" section below. 14.22 remains unsupported. ShadowMountPlus 1.7beta14a declares support for 14.00–14.42. The sender
 is new and still needs validation on a real 14.x console. The committed
 `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0) and sends a `Hello, world!` system notification.
@@ -120,7 +121,7 @@ and the console to settle, then fetches
 to elfldr, and the page polls `GET /relay-status?file=hello_world.elf` until the
 job reports `done` or `error` (elfldr download/spawn complete), waits 10
 seconds, and only then fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff
-0.1.1) and polls its relay status for confirmation. This temporary diagnostic
+0.1.1-candidate-14.20) and polls its relay status for confirmation. This temporary diagnostic
 sequence tests relay-completion timing and the 10-second pause;
 `shadowmountplus.elf` remains bundled and allowlisted but is not auto-sent in
 this test build (manual `/send-payloads?file=shadowmountplus.elf` still works).
@@ -169,7 +170,7 @@ releases and pins tag, size and SHA-256 in
 | Bundled file | Source |
 | --- | --- |
 | `hello_world.elf` | Committed test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification; auto-sent first in the temporary ElNino diagnostic sequence |
-| `kstuff.elf` | [ElKerninoStuff / Fenix46/kstuff-ng-14.23 `v0.1.1`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1) |
+| `kstuff.elf` | [ElKerninoStuff candidate `candidate-14.20-5e2054f` / alexmi256/kstuff-ng-14.23](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/candidate-14.20-5e2054f) (experimental 14.20 FPKG profile cloned from 14.23) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases); bundled and allowlisted, not auto-sent in this test build |
 
 nanoDNS is not bundled or served by this build. Upstream `drakmor/nanoDNS` is a
@@ -190,31 +191,46 @@ auto-sent first in the temporary ElNino diagnostic sequence to test
 relay-completion timing and the 10-second pause, and remains available for
 manual diagnostic payload-loading tests.
 
-The bundled `kstuff.elf` is ElKerninoStuff `v0.1.1` from
-[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1)
+The bundled `kstuff.elf` is an experimental ElKerninoStuff
+`0.1.1-candidate-14.20` test build from
+[`alexmi256/kstuff-ng-14.23`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/candidate-14.20-5e2054f)
 (2,071,064 bytes, SHA-256
-`53eafcda618a825c5e55a9c19a18eee2d8f9741a0256631288cf9d3cd579e1cd`),
-resolved directly from the upstream release asset with its `.sha256` sidecar.
-It primarily targets 14.23 no-TF; its FPKG profile table covers 14.00, 14.10
-and 14.23 only, with no 14.20 or 14.22 profile.
+`936ad0b6ea9b23a486940db512993153670e6d5aec19a6c193bd02c4a6be40e8`),
+resolved directly from the fork release asset with its `.sha256` sidecar. It is
+based on upstream ElKerninoStuff `v0.1.1` (`Fenix46/kstuff-ng-14.23` commit
+`1df18a5d40820d8e71a052a3dfe38cf93487d39a`) at candidate commit
+`5e2054f3c6db001efdeaf34cb5965c0b4735054c`, with 14.20 FPKG profile rows cloned
+from 14.23. Its welcome notification string is
+`ElKerninoStuff 0.1.1-candidate-14.20`. Experimental: it may work or it may
+panic; it is a test build. 14.22 still has no FPKG profile and remains
+unsupported.
 
-### 14.20 FPKG limitation (kstuff profile gap)
+### 14.20 FPKG profile candidate (experimental)
 
-ElKerninoStuff `v0.1.1` (`Fenix46/kstuff-ng-14.23`) includes core/shellcore
-14.20 offsets, but its FPKG profile table has entries only for 14.00, 14.10
-and 14.23 (there is no 14.20 or 14.22 FPKG profile). On 14.20,
+Stock ElKerninoStuff `v0.1.1` (`Fenix46/kstuff-ng-14.23`) includes
+core/shellcore 14.20 offsets, but its FPKG profile table has entries only for
+14.00, 14.10 and 14.23 (there is no 14.20 or 14.22 FPKG profile). On 14.20,
 `fpkg_patch_firmware_supported(0x14200000)` finds no profile: kstuff logs
 `FPKG patch does not support system firmware 0x14200000`, notifies "FPKG patch
 installation failed. FPKG is disabled.", and leaves FPKG patching off. FPKG
 installation can still appear to work, but launching installed FPKGs fails
 because the fake-package verification/mount patches are disabled.
-ShadowMountPlus itself runs, and its mount/install/scanner logic is
-firmware-agnostic; this is a kstuff 14.20 profile gap, not a ShadowMountPlus
-14.23 issue. Fixing it needs an upstream 14.20 FPKG profile from
-Fenix46/BreadJS, or a 14.23 console; do not guess or synthesize a profile. Also
-note kstuff-lite v1.11 only declares support for 1.00–13.60, and
-ShadowMountPlus's kstuff auto-pause sysentvec table stops at 13.20, so
-auto-pause is unsupported on 14.x (non-launch-blocking).
+
+This test build bundles the experimental fork release
+`alexmi256/kstuff-ng-14.23` `candidate-14.20-5e2054f` (base ElKerninoStuff
+`0.1.1` / upstream commit `1df18a5`, candidate commit `5e2054f`). It clones the
+14.23 FPKG profile rows for 14.20 in `src/fpkg/fpkg_profiles.inc`,
+`src/fpkg/fpkg_msgbuf_profiles.inc`, `include/fpkg-firmware-profile.h` and the
+`fpkg_target_profiles` table to test whether FPKG launching works on 14.20.
+This is experimental: the cloned profile may work or it may panic; validate on
+a real 14.20 console. 14.22 is still unsupported because it has no FPKG profile
+rows. ShadowMountPlus itself runs, and its mount/install/scanner logic is
+firmware-agnostic; this is a kstuff FPKG profile issue, not a ShadowMountPlus
+14.23 issue. A proper 14.20 profile still needs upstream support from
+Fenix46/BreadJS or testing on a 14.23 console; do not guess or synthesize a
+profile beyond this candidate test. Also note kstuff-lite v1.11 only declares
+support for 1.00–13.60, and ShadowMountPlus's kstuff auto-pause sysentvec table
+stops at 13.20, so auto-pause is unsupported on 14.x (non-launch-blocking).
 
 The image also serves the ElNino chain from the pinned
 [BreadJS/elnino](https://github.com/BreadJS/elnino) submodule. It provides the
@@ -227,8 +243,8 @@ diagnostic sequence waits 15 seconds after success for `elfldr` and the console
 to settle, then fetches `/send-payloads?file=hello_world.elf` from the board
 and polls `GET /relay-status?file=hello_world.elf` until the relay reports
 `done` or `error` (elfldr download/spawn complete); only then does it pause 10
-seconds and fetch `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1),
-polling that relay status too. `shadowmountplus.elf` remains bundled and
+seconds and fetch `/send-payloads?file=kstuff.elf` (ElKerninoStuff
+0.1.1-candidate-14.20), polling that relay status too. `shadowmountplus.elf` remains bundled and
 allowlisted but is not auto-sent in this test build. The board relays each file
 by sending elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's DHCP IP
@@ -261,7 +277,7 @@ the newest release of each project (including ShadowMountPlus prerelease
 betas), downloads the ELF or release archive assets, builds the firmware in the
 ESP-IDF 5.4.2 container, verifies the package, and publishes a release whose tag
 names the payload set and the ElNino short commit (for example
-`esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a-elnino-34bfec1`).
+`esp32-n16r8-kstuff-ng-candidate-14.20-5e2054f-shadowmountplus-1.7beta14a-elnino-34bfec1`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
@@ -310,8 +326,8 @@ sender uses the temporary diagnostic sequence, waiting 15 seconds after success
 for `elfldr` and the console to settle, fetching
 `/send-payloads?file=hello_world.elf`, polling `/relay-status` until that relay
 reports `done` or `error`, pausing 10 seconds, then fetching
-`/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1) and polling its status
-too. `shadowmountplus.elf` remains bundled and allowlisted but is not auto-sent
+`/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1-candidate-14.20) and
+polling its status too. `shadowmountplus.elf` remains bundled and allowlisted but is not auto-sent
 in this test build; `/send-payloads?file=shadowmountplus.elf` still works
 manually. `hello_world.elf` tests relay-completion timing and the 10-second
 pause. The board sends elfldr
