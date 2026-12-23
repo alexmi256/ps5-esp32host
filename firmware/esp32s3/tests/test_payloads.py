@@ -321,11 +321,14 @@ class PayloadsTests(unittest.TestCase):
     def test_resolve_release_allows_prerelease_for_zip_spec(self):
         releases = [
             {"tag_name": "1.7beta14", "draft": True, "prerelease": True,
-             "published_at": "2026-12-24T00:00:00Z"},
+             "published_at": "2026-12-24T00:00:00Z",
+             "assets": [{"name": "ShadowMountPlus_1.7beta14.zip", "size": 1}]},
             {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
-             "published_at": "2026-12-22T16:50:10Z"},
+             "published_at": "2026-12-22T16:50:10Z",
+             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
             {"tag_name": "1.7beta11", "draft": False, "prerelease": False,
-             "published_at": "2026-10-29T21:22:45Z"},
+             "published_at": "2026-10-29T21:22:45Z",
+             "assets": [{"name": "ShadowMountPlus_1.7beta11.zip", "size": 1}]},
         ]
         with mock.patch.object(payloads, "api_json", return_value=releases) as api:
             release = payloads.resolve_release(payloads.SPECS[2], "", None)
@@ -333,13 +336,111 @@ class PayloadsTests(unittest.TestCase):
         api.assert_called_once_with(
             "/repos/drakmor/ShadowMountPlus/releases?per_page=100", None)
 
-    def test_resolve_release_uses_latest_stable_for_direct_spec(self):
-        release = {"tag_name": "14.23-no-tf-0c9b149", "draft": False, "prerelease": False}
+    def test_resolve_release_skips_newest_assetless_release(self):
+        releases = [
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-24T00:00:00Z", "assets": []},
+            {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
+             "published_at": "2026-12-22T16:50:10Z",
+             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
+        ]
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            release = payloads.resolve_release(payloads.SPECS[2], "", None,
+                                               releases=releases)
+        self.assertEqual(release["tag_name"], "1.17beta13b")
+        output = stdout.getvalue()
+        self.assertIn("skipping drakmor/ShadowMountPlus 1.7beta14", output)
+        self.assertIn("publishes no assets", output)
+        self.assertIn("selected usable release 1.17beta13b", output)
+
+    def test_resolve_release_skips_mismatched_asset_release(self):
+        releases = [
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-24T00:00:00Z",
+             "assets": [{"name": "notes.txt", "size": 3}]},
+            {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
+             "published_at": "2026-12-22T16:50:10Z",
+             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
+        ]
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            release = payloads.resolve_release(payloads.SPECS[2], "", None,
+                                               releases=releases)
+        self.assertEqual(release["tag_name"], "1.17beta13b")
+        self.assertIn("has no matching asset", stdout.getvalue())
+
+    def test_resolve_release_skips_release_with_ambiguous_assets(self):
+        releases = [
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-24T00:00:00Z",
+             "assets": [{"name": "ShadowMountPlus_1.7beta14.zip", "size": 1},
+                        {"name": "ShadowMountPlus_extra.zip", "size": 1}]},
+            {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
+             "published_at": "2026-12-22T16:50:10Z",
+             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
+        ]
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            release = payloads.resolve_release(payloads.SPECS[2], "", None,
+                                               releases=releases)
+        self.assertEqual(release["tag_name"], "1.17beta13b")
+        self.assertIn("has multiple matching assets", stdout.getvalue())
+
+    def test_resolve_release_errors_when_no_release_has_usable_asset(self):
+        releases = [
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-24T00:00:00Z", "assets": []},
+            {"tag_name": "1.7beta13", "draft": False, "prerelease": True,
+             "published_at": "2026-12-22T16:50:10Z",
+             "assets": [{"name": "README.md", "size": 1}]},
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "no release with a usable asset"):
+                payloads.resolve_release(payloads.SPECS[2], "", None,
+                                         releases=releases)
+
+    def test_pinned_assetless_tag_still_errors(self):
+        release = {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+                   "assets": []}
+        directory = self.repo / "pinned-out"
         with mock.patch.object(payloads, "api_json", return_value=release) as api:
-            result = payloads.resolve_release(payloads.SPECS[1], "", None)
-        self.assertEqual(result, release)
+            with self.assertRaisesRegex(SystemExit, "publishes no assets"):
+                payloads.fetch([(payloads.SPECS[2], "1.7beta14")], None, directory)
         api.assert_called_once_with(
-            "/repos/alexmi256/kstuff-ng-14.23/releases/latest", None)
+            "/repos/drakmor/ShadowMountPlus/releases/tags/1.7beta14", None)
+
+    def test_resolve_release_uses_latest_stable_for_direct_spec(self):
+        spec = payloads.SPECS[1]
+        releases = [
+            {"tag_name": "newer-prerelease", "draft": False, "prerelease": True,
+             "published_at": "2026-12-24T00:00:00Z",
+             "assets": [{"name": "kstuff.elf", "size": 1}]},
+            {"tag_name": "14.23-no-tf-0c9b149", "draft": False, "prerelease": False,
+             "published_at": "2026-12-23T14:16:12Z",
+             "assets": [{"name": "kstuff.elf", "size": 1}]},
+        ]
+        with mock.patch.object(payloads, "api_json", return_value=releases) as api:
+            result = payloads.resolve_release(spec, "", None)
+        self.assertEqual(result["tag_name"], "14.23-no-tf-0c9b149")
+        api.assert_called_once_with(
+            "/repos/alexmi256/kstuff-ng-14.23/releases?per_page=100", None)
+
+    def test_direct_spec_skips_release_with_wrong_asset(self):
+        releases = [
+            {"tag_name": "0.5", "draft": False, "prerelease": False,
+             "published_at": "2026-12-24T00:00:00Z",
+             "assets": [{"name": "nanodns-windows.exe", "size": 1}]},
+            {"tag_name": "0.4", "draft": False, "prerelease": False,
+             "published_at": "2026-08-04T18:27:26Z",
+             "assets": [{"name": "nanodns.elf", "size": 1}]},
+        ]
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            result = payloads.resolve_release(payloads.SPECS[0], "", None,
+                                              releases=releases)
+        self.assertEqual(result["tag_name"], "0.4")
+        self.assertIn("skipping drakmor/nanoDNS 0.5", stdout.getvalue())
 
     def test_resolve_release_explicit_tag_uses_tag_endpoint(self):
         release = {"tag_name": "1.17beta13b", "draft": False, "prerelease": True}

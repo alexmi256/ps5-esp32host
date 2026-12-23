@@ -34,7 +34,7 @@ syscall/arena calls (that path was removed after CE-108262-9).
 `kstuff.elf` is skipped for now because the pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table
 covers 14.00, 14.10 and 14.23 only (no 14.20 profile), and loading it on 14.20
 triggered CE-108262-9 / low-memory errors; `nanodns.elf` is skipped because
-nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.17beta13b
+nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.7beta14
 declares support for 14.00–14.42. The committed `hello_world.elf` test payload
 is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a
 `Hello, world!` system notification. Validate on a real 14.x console.
@@ -161,7 +161,7 @@ kstuff is skipped because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20
 FPKG profile (its table covers 14.00, 14.10 and 14.23), and nanoDNS 0.4
 declares support only through 13.60. This sender is a diagnostic build for
 14.20, is new and experimental, and needs a real-console run. ShadowMountPlus
-1.17beta13b declares support for 14.00–14.42, and the committed `hello_world.elf`
+1.7beta14 declares support for 14.00–14.42, and the committed `hello_world.elf`
 test payload comes from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
 
 Generated site, certificate keys, SDK config, build products and packages are
@@ -183,9 +183,9 @@ so the same set is never published twice unless **force** is checked. Pushes to
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse
-to exceed 70 % of it; the current combined staged set uses 8,087,321 bytes
-(about 7.71 MiB: 5.57 MiB of upstream payloads plus 2.15 MiB of committed
-site, exploit, hello_world and ElNino files; 85.2 % of that 70 % budget).
+to exceed 70 % of it; the current combined staged set uses 8,109,561 bytes
+(about 7.73 MiB: 5.59 MiB of upstream payloads plus 2.14 MiB of committed
+site, exploit, hello_world and ElNino files; 85.4 % of that 70 % budget).
 Moving past that limit means shrinking a payload, dropping one, or changing
 `partitions.csv` and the app partition size together.
 
@@ -236,7 +236,7 @@ the board, pauses 10 seconds, then fetches
 now because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile
 (its table covers 14.00, 14.10 and 14.23), and `nanodns.elf` is skipped because
 nanoDNS 0.4 still declares support only through 13.60. ShadowMountPlus
-1.17beta13b declares support for 14.00–14.42, and the committed `hello_world.elf`
+1.7beta14 declares support for 14.00–14.42, and the committed `hello_world.elf`
 test payload is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
 Validate the sender on a real 14.x console.
 

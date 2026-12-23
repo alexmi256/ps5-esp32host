@@ -34,7 +34,7 @@ CE-108262-9. `kstuff.elf` is currently skipped because the
 pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table only covers 14.00,
 14.10 and 14.23 (no 14.20 profile), and loading it on 14.20 triggered
 CE-108262-9 / low-memory system errors; `nanodns.elf` is skipped because
-nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.17beta13b
+nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.7beta14
 declares support for 14.00–14.42. The sender is new and still needs validation
 on a real 14.x console. The committed `hello_world.elf` test payload is built
 from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a
@@ -210,10 +210,10 @@ published payload set is a no-op unless **force** is checked.
 All three upstream payloads plus the committed exploit files, `hello_world.elf`,
 site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
-70 % of it, and the combined staged set currently uses 8,087,321 bytes (about
-7.71 MiB: 5.57 MiB of upstream payloads, plus 2.15 MiB of committed site,
-exploit, hello_world and ElNino files; 85.2 % of that 70 % budget), leaving
-roughly 1.34 MiB under the budget before a layout change is needed.
+70 % of it, and the combined staged set currently uses 8,109,561 bytes (about
+7.73 MiB: 5.59 MiB of upstream payloads, plus 2.14 MiB of committed site,
+exploit, hello_world and ElNino files; 85.4 % of that 70 % budget), leaving
+roughly 1.32 MiB under the budget before a layout change is needed.
 
 ## Updating ElNino (new firmware support)
 
@@ -257,7 +257,7 @@ after CE-108262-9; the `/send-payloads` endpoint is also usable manually for
 diagnostics. `kstuff.elf` is skipped for now because the pinned
 Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (only 14.00, 14.10 and
 14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 still declares support
-only through 13.60. ShadowMountPlus 1.17beta13b declares support for 14.00–14.42,
+only through 13.60. ShadowMountPlus 1.7beta14 declares support for 14.00–14.42,
 and the committed `hello_world.elf` test payload comes from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0). Validate the sender on a real 14.x console
 before treating it as stable.
