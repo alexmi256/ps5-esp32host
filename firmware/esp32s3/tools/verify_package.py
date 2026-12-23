@@ -35,6 +35,10 @@ REQUIRED_ELNINO_FILES = (
     "src/native/boot.fast.js",
     "src/webkit/arw.js",
     "src/firmware/supported.js",
+    "src/payload-sender.js",
+)
+REQUIRED_ELNINO_OVERLAY_FILES = (
+    "elnino/src/payload-sender.js",
 )
 EXCLUDED_ELNINO_FILES = (
     "project-logo.png",
@@ -133,6 +137,25 @@ def verify(project: Path | None = None) -> None:
 
     elnino_files = {entry["path"]: entry for entry in elnino_lock.get("files", [])}
     require(len(elnino_files) > 0, "elnino.lock.json lists no ElNino files")
+
+    overlay_list = elnino_lock.get("overlay_files")
+    require(isinstance(overlay_list, list),
+            "elnino.lock.json must contain an overlay_files list")
+    overlay_files = {}
+    for entry in overlay_list:
+        require(isinstance(entry, dict) and isinstance(entry.get("path"), str),
+                "elnino.lock.json contains a malformed overlay_files entry")
+        path = entry["path"]
+        require(path in elnino_files,
+                f"overlay file {path} is missing from elnino.lock.json files")
+        locked = elnino_files[path]
+        require(entry.get("bytes") == locked["bytes"]
+                and entry.get("sha256") == locked["sha256"],
+                f"{path}: overlay_files entry does not match elnino.lock.json files")
+        overlay_files[path] = entry
+    for required in REQUIRED_ELNINO_OVERLAY_FILES:
+        require(required in overlay_files,
+                f"missing required overlay file in elnino.lock.json: {required}")
 
     staged_elnino = {path: entry for path, entry in staged.items()
                      if path.startswith("elnino/")}

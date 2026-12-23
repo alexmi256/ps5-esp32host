@@ -24,6 +24,9 @@ class PrepareTests(unittest.TestCase):
         self.project = self.repo / "firmware" / "esp32s3"
         self.project.mkdir(parents=True)
         shutil.copyfile(PROJECT / "partitions.csv", self.project / "partitions.csv")
+        self.overlay = b"async function elnino_send_payloads() {}\n"
+        self._write(self.project / "elnino-overlay" / "payload-sender.js",
+                    self.overlay)
 
         self._write(self.repo / "index.html", b"root index")
         self._write(self.repo / "src" / "app.js", b"root app")
@@ -59,13 +62,22 @@ class PrepareTests(unittest.TestCase):
             b"<!doctype html>\n<html>\n<body>\n" + LOGO_LINE +
             b"  <h1>ElNino</h1>\n</body>\n</html>\n"
         )
-        elnino_files = {
+        self.elnino_files = {
             "index.html": self.elnino_index,
             "styles.css": b"body { color: white; }\n",
             "elfldr.elf": b"\x7fELF fixture elnino elfldr",
             "project-logo.png": b"large logo bytes",
             "README.md": b"upstream readme",
-            "src/main.js": b"import './native/boot.fast.js';",
+            "src/main.js": (
+                b"async function main() {\r\n"
+                b"  await load_script('src/core.js');\r\n"
+                b"  await load_script('src/userland.js');\r\n"
+                b"  await load_script('src/webkit/fontranges-entry.js');\r\n"
+                b"  const result = await fontranges_main();\r\n"
+                b"  show_success();\r\n"
+                b"  logger.info(`pid = ${result.verdict}`);\r\n"
+                b"}\r\n"
+            ),
             "src/core.js": b"core",
             "src/native/boot.fast.js": b"boot fast",
             "src/native/boot.js": b"duplicate boot",
@@ -74,7 +86,7 @@ class PrepareTests(unittest.TestCase):
             "src/firmware/offsets/14.00.js": b"offsets",
             "src/firmware/calibration/14.00.js": b"calibration",
         }
-        for relative, data in elnino_files.items():
+        for relative, data in self.elnino_files.items():
             self._write(self.elnino / relative, data)
         self._git("init", "-q")
         self._git("add", "-A")
@@ -115,6 +127,7 @@ class PrepareTests(unittest.TestCase):
             "elnino/src/native/boot.fast.js",
             "elnino/src/firmware/offsets/14.00.js",
             "elnino/src/firmware/calibration/14.00.js",
+            "elnino/src/payload-sender.js",
         })
         for omitted in ("project-logo.png", "README.md", "src/native/boot.js",
                         "src/native/boot.original.js", "src/poc/payload.js"):
@@ -129,6 +142,25 @@ class PrepareTests(unittest.TestCase):
                          b"\x7fELF fixture elnino elfldr")
         self.assertEqual((site / "elnino" / "src" / "native" / "boot.fast.js").read_bytes(),
                          b"boot fast")
+        self.assertEqual((site / "elnino" / "src" / "payload-sender.js").read_bytes(),
+                         self.overlay)
+        self.assertEqual((self.project / "elnino-overlay" / "payload-sender.js").read_bytes(),
+                         self.overlay)
+
+        elnino_main = self.elnino_files["src/main.js"]
+        expected_main = elnino_main.replace(
+            b"  await load_script('src/userland.js');\r\n",
+            b"  await load_script('src/userland.js');\r\n"
+            b"  await load_script('src/payload-sender.js');\r\n",
+        ).replace(
+            b"  logger.info(`pid = ${result.verdict}`);\r\n",
+            b"  logger.info(`pid = ${result.verdict}`);\r\n"
+            b"  await elnino_send_payloads();\r\n",
+        )
+        self.assertEqual((site / "elnino" / "src" / "main.js").read_bytes(),
+                         expected_main)
+        self.assertEqual((self.elnino / "src" / "main.js").read_bytes(),
+                         elnino_main)
 
         manifest = json.loads((self.project / "build-manifest.json").read_text())
         self.assertIsInstance(manifest, list)
@@ -145,11 +177,13 @@ class PrepareTests(unittest.TestCase):
             for entry in manifest if entry["path"].startswith("elnino/")
         }
         elnino_lock = json.loads((self.project / "elnino.lock.json").read_text())
-        self.assertEqual(set(elnino_lock), {"commit", "files"})
+        self.assertEqual(set(elnino_lock), {"commit", "files", "overlay_files"})
         self.assertEqual(elnino_lock["commit"], self.elnino_commit)
         self.assertEqual(len(elnino_lock["commit"]), 40)
         self.assertEqual({entry["path"]: entry for entry in elnino_lock["files"]},
                          elnino_manifest)
+        self.assertEqual(elnino_lock["overlay_files"],
+                         [elnino_manifest["elnino/src/payload-sender.js"]])
         index_entry = elnino_manifest["elnino/index.html"]
         self.assertEqual(index_entry["sha256"], hashlib.sha256(staged_index).hexdigest())
         self.assertNotEqual(index_entry["sha256"],
@@ -167,6 +201,46 @@ class PrepareTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "ElNino logo line"):
             prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
         self.assertFalse((self.project / "site").exists())
+
+    def test_missing_main_js_anchor_raises_clear_error(self):
+        changed = self.elnino_files["src/main.js"].replace(
+            b"  await load_script('src/userland.js');\r\n", b"")
+        self._write(self.elnino / "src" / "main.js", changed)
+        with self.assertRaisesRegex(
+                SystemExit, r"elnino/src/main\.js.*upstream layout changed"):
+            prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
+        self.assertFalse((self.project / "site").exists())
+
+    def test_missing_main_js_success_anchor_raises_clear_error(self):
+        changed = self.elnino_files["src/main.js"].replace(
+            b"  logger.info(`pid = ${result.verdict}`);\r\n", b"")
+        self._write(self.elnino / "src" / "main.js", changed)
+        with self.assertRaisesRegex(
+                SystemExit, r"elnino/src/main\.js.*upstream layout changed"):
+            prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
+        self.assertFalse((self.project / "site").exists())
+
+    def test_missing_overlay_source_raises_clear_error(self):
+        (self.project / "elnino-overlay" / "payload-sender.js").unlink()
+        with self.assertRaisesRegex(SystemExit, "Missing or symlinked source"):
+            prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
+        self.assertFalse((self.project / "site").exists())
+
+    def test_repository_overlay_sends_expected_sequence(self):
+        overlay = (PROJECT / "elnino-overlay" / "payload-sender.js").read_text(
+            encoding="utf-8")
+        self.assertIn("ELNINO_PAYLOAD_CHUNK_SIZE = 16 * 1024;", overlay)
+        self.assertIn("ELNINO_CONNECT_ATTEMPTS = 120;", overlay)
+        self.assertIn("ELNINO_CONNECT_DELAY_MS = 250;", overlay)
+        self.assertIn("ELNINO_PAYLOAD_PAUSE_MS = 10000;", overlay)
+        body = overlay[overlay.index("async function elnino_send_payloads()"):]
+        kstuff = body.index("await elnino_send_payload('kstuff.elf');")
+        pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
+        shadow = body.index("await elnino_send_payload('shadowmountplus.elf');")
+        self.assertLess(kstuff, pause)
+        self.assertLess(pause, shadow)
+        self.assertNotIn("await elnino_send_payload('nanodns.elf');", overlay)
+        self.assertIn("nanoDNS is skipped for now", overlay)
 
 
 if __name__ == "__main__":

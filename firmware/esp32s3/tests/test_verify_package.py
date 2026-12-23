@@ -78,9 +78,14 @@ class VerifyPackageTests(unittest.TestCase):
         }
         (self.dist / "payloads.lock.json").write_text(
             json.dumps(payload_lock, indent=2) + "\n", encoding="utf-8")
+        overlay_paths = set(verify_package.REQUIRED_ELNINO_OVERLAY_FILES)
         elnino_lock = {
             "commit": self.elnino_commit,
             "files": sorted(elnino_lock_files, key=lambda entry: entry["path"]),
+            "overlay_files": sorted(
+                (dict(entry) for entry in elnino_lock_files
+                 if entry["path"] in overlay_paths),
+                key=lambda entry: entry["path"]),
         }
         (self.dist / "elnino.lock.json").write_text(
             json.dumps(elnino_lock, indent=2) + "\n", encoding="utf-8")
@@ -144,6 +149,42 @@ class VerifyPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(verify_package.PackageVerificationError,
                                     r"missing required ElNino file: "
                                     r"elnino/src/native/boot\.fast\.js"):
+            verify_package.verify(self.project)
+
+    def test_missing_payload_sender_fails(self):
+        del self.elnino_files["src/payload-sender.js"]
+        self.rebuild()
+        with self.assertRaisesRegex(verify_package.PackageVerificationError,
+                                    r"missing required overlay file in "
+                                    r"elnino\.lock\.json: elnino/src/payload-sender\.js"):
+            verify_package.verify(self.project)
+
+    def test_missing_overlay_files_list_fails(self):
+        lock_path = self.dist / "elnino.lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        del lock["overlay_files"]
+        lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(verify_package.PackageVerificationError,
+                                    r"must contain an overlay_files list"):
+            verify_package.verify(self.project)
+
+    def test_required_overlay_entry_missing_fails(self):
+        lock_path = self.dist / "elnino.lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        lock["overlay_files"] = []
+        lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(verify_package.PackageVerificationError,
+                                    r"missing required overlay file in "
+                                    r"elnino\.lock\.json: elnino/src/payload-sender\.js"):
+            verify_package.verify(self.project)
+
+    def test_overlay_entry_hash_mismatch_fails(self):
+        lock_path = self.dist / "elnino.lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        lock["overlay_files"][0]["sha256"] = "0" * 64
+        lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(verify_package.PackageVerificationError,
+                                    r"overlay_files entry does not match"):
             verify_package.verify(self.project)
 
     def test_empty_elnino_lock_fails(self):
