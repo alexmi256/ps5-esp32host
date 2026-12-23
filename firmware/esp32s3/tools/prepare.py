@@ -6,7 +6,9 @@ not match that lock, so every image can be traced to exact upstream releases.
 Refresh them with ``python tools/payloads.py`` before building.
 
 The ElNino submodule is pruned to its runtime files and its pinned commit and
-staged file hashes are recorded in ``elnino.lock.json``.
+staged file hashes are recorded in ``elnino.lock.json``. Repo-owned overlay
+files are staged into the ElNino tree (and the staged ``src/main.js`` is
+patched) without modifying the submodule.
 """
 import hashlib
 import ipaddress
@@ -30,6 +32,13 @@ ELNINO_EXCLUDED_JS = {
     "src/native/boot.original.js",
     "src/poc/payload.js",
 }
+# Repo-owned overlay files: source path under firmware/esp32s3 -> staged path.
+ELNINO_OVERLAY_FILES = {
+    "elnino-overlay/payload-sender.js": "elnino/src/payload-sender.js",
+}
+ELNINO_MAIN_JS = "elnino/src/main.js"
+ELNINO_MAIN_LOAD_ANCHOR = b"await load_script('src/userland.js');"
+ELNINO_MAIN_SUCCESS_ANCHOR = b"logger.info(`pid = ${result.verdict}`);"
 
 
 def web_partition_bytes(project=None):
@@ -69,13 +78,28 @@ def elnino_sources(elnino):
     return sources
 
 
-def source_paths(repo):
+def elnino_overlay_paths(project):
+    return [(project / source, Path(staged))
+            for source, staged in ELNINO_OVERLAY_FILES.items()]
+
+
+def source_paths(repo, project=None):
+    project = repo / "firmware" / "esp32s3" if project is None else project
     sources = [repo / "index.html"]
     for folder in ("src", "offsets"):
         sources.extend(sorted((repo / folder).rglob("*.js")))
     sources.extend(repo / "payloads" / name for name in PAYLOADS)
     sources.extend(elnino_sources(repo / "elnino"))
+    sources.extend(source for source, _ in elnino_overlay_paths(project))
     return sources
+
+
+def staged_relative(path, repo, project=None):
+    project = repo / "firmware" / "esp32s3" if project is None else project
+    for source, staged in elnino_overlay_paths(project):
+        if path == source:
+            return staged
+    return path.relative_to(repo)
 
 
 def elnino_commit(elnino):
@@ -102,18 +126,59 @@ def strip_elnino_logo(data):
     return b"".join(lines)
 
 
+def patch_elnino_main(data):
+    """Patch the staged ElNino main.js to load and call the payload sender."""
+    lines = data.splitlines(keepends=True)
+
+    def find_line(anchor, label):
+        matches = [index for index, line in enumerate(lines)
+                   if line.strip() == anchor]
+        if len(matches) != 1:
+            raise SystemExit(f"Expected exactly one {label} line in "
+                             "elnino/src/main.js; upstream layout changed.")
+        return matches[0]
+
+    load_index = find_line(ELNINO_MAIN_LOAD_ANCHOR,
+                           "load_script('src/userland.js')")
+    success_index = find_line(ELNINO_MAIN_SUCCESS_ANCHOR,
+                              "pid = result.verdict logger")
+
+    def added_line(index, statement):
+        line = lines[index]
+        body = line.rstrip(b"\r\n")
+        eol = line[len(body):] or b"\n"
+        indent = body[:len(body) - len(body.lstrip(b" \t"))]
+        return indent + statement + eol
+
+    load_line = added_line(load_index,
+                           b"await load_script('src/payload-sender.js');")
+    call_line = added_line(success_index,
+                           b"await elnino_send_payloads();")
+    patched = []
+    for index, line in enumerate(lines):
+        patched.append(line)
+        if index == load_index:
+            patched.append(load_line)
+        if index == success_index:
+            patched.append(call_line)
+    return b"".join(patched)
+
+
 def staged_file_data(path, repo):
     """Return the exact bytes that will be staged for ``path``."""
     data = path.read_bytes()
-    if path.relative_to(repo).as_posix() == "elnino/index.html":
+    relative = path.relative_to(repo).as_posix()
+    if relative == "elnino/index.html":
         data = strip_elnino_logo(data)
+    elif relative == ELNINO_MAIN_JS:
+        data = patch_elnino_main(data)
     return data
 
 
 def prepare(project=None, repo=None, generate_cert=True):
     project = PROJECT if project is None else project
     repo = REPO if repo is None else repo
-    sources = source_paths(repo)
+    sources = source_paths(repo, project)
     lock = payload_lock(repo)
     elnino_commit_id = elnino_commit(repo / "elnino")
     staged_sources = []
@@ -129,7 +194,7 @@ def prepare(project=None, repo=None, generate_cert=True):
                                  f"{pinned['repo']} {pinned['tag']}; rerun tools/payloads.py")
         if path.suffix == ".elf" and data[:4] != b"\x7fELF":
             raise SystemExit("Invalid ELF: " + str(path))
-        relative = path.relative_to(repo)
+        relative = staged_relative(path, repo, project)
         if len(relative.as_posix().encode()) + 2 >= 128:
             raise SystemExit("SPIFFS filename too long: " + str(path))
         size += len(data)
@@ -161,8 +226,13 @@ def prepare(project=None, repo=None, generate_cert=True):
         if relative.parts[0] == "elnino":
             elnino_files.append({key: entry[key] for key in ("path", "bytes", "sha256")})
     (project / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    overlay_paths = set(ELNINO_OVERLAY_FILES.values())
+    overlay_files = [entry for entry in elnino_files
+                     if entry["path"] in overlay_paths]
     elnino_lock = {"commit": elnino_commit_id,
-                   "files": sorted(elnino_files, key=lambda entry: entry["path"])}
+                   "files": sorted(elnino_files, key=lambda entry: entry["path"]),
+                   "overlay_files": sorted(overlay_files,
+                                           key=lambda entry: entry["path"])}
     (project / "elnino.lock.json").write_text(json.dumps(elnino_lock, indent=2) + "\n")
     versions = ", ".join(f"{lock[name]['label']} {lock[name]['tag']}" for name in UPSTREAM)
     print(f"Staged {len(staged_sources)} files, {size:,} bytes of the {int(budget):,}-byte "

@@ -31,6 +31,9 @@ class PayloadsTests(unittest.TestCase):
         self.project = self.repo / "firmware" / "esp32s3"
         self.project.mkdir(parents=True)
         shutil.copyfile(PROJECT / "partitions.csv", self.project / "partitions.csv")
+        self.elnino_overlay = b"async function elnino_send_payloads() {}\n"
+        self._write(self.project / "elnino-overlay" / "payload-sender.js",
+                    self.elnino_overlay)
 
         self.root_index = b"root index"
         self.src_app = b"root app"
@@ -59,7 +62,13 @@ class PayloadsTests(unittest.TestCase):
             "index.html": self.elnino_index,
             "styles.css": b"body { color: white; }\n",
             "elfldr.elf": b"\x7fELF fixture elnino elfldr",
-            "src/main.js": b"import './native/boot.fast.js';",
+            "src/main.js": (
+                b"async function main() {\n"
+                b"  await load_script('src/userland.js');\n"
+                b"  show_success();\n"
+                b"  logger.info(`pid = ${result.verdict}`);\n"
+                b"}\n"
+            ),
             "src/core.js": b"core",
             "src/native/arena.js": b"arena",
             "src/native/boot.fast.js": b"boot fast",
@@ -91,6 +100,9 @@ class PayloadsTests(unittest.TestCase):
             + sum(len(data) for relative, data in self.elnino_static.items()
                   if relative != "index.html")
             + len(self.elnino_index) - len(LOGO_LINE)
+            + len(self.elnino_overlay)
+            + len(b"  await load_script('src/payload-sender.js');\n"
+                  b"  await elnino_send_payloads();\n")
         )
 
     def _write(self, path, data):
