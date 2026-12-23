@@ -2,8 +2,10 @@ name: Build ESP32-S3 firmware
 
 # Pull requests build and verify the image without publishing. Run this from
 # the Actions tab whenever one of the bundled PS5 payloads ships a new release.
-# Leave the tag inputs empty to take each project's newest stable release; fill
-# one in to pin/roll back a single payload.
+# Leave the tag inputs empty to take each project's newest release; fill one in
+# to pin/roll back a single payload. ShadowMountPlus resolves its newest release
+# including prerelease/beta releases; nanoDNS and kstuff-ng resolve their newest
+# stable release.
 on:
   workflow_dispatch:
     inputs:
@@ -16,7 +18,7 @@ on:
         type: string
         default: ""
       shadowmountplus:
-        description: "drakmor/ShadowMountPlus release tag (empty = newest stable release)"
+        description: "drakmor/ShadowMountPlus release tag (empty = newest release, including prerelease/beta)"
         type: string
         default: ""
       publish:
