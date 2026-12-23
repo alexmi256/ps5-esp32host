@@ -88,7 +88,7 @@ function watchR2(onPress) {
     onPress();
   }
 
-  log("press R2 to load nanodns, shadowmountplus and kstuff", "info");
+  log("press R2 to load kstuff then shadowmountplus", "info");
   window.addEventListener("keydown", onKey, true);
 }
 

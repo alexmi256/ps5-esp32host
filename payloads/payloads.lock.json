@@ -1,29 +1,16 @@
 {
   "payloads": [
     {
-      "file": "nanodns.elf",
-      "label": "nanoDNS",
-      "repo": "drakmor/nanoDNS",
-      "tag": "0.4",
-      "asset": "nanodns.elf",
-      "published_at": "2026-08-04T18:27:26Z",
-      "release_url": "https://github.com/drakmor/nanoDNS/releases/tag/0.4",
-      "url": "https://github.com/drakmor/nanoDNS/releases/download/0.4/nanodns.elf",
-      "size": 132352,
-      "sha256": "fea649cea7546eab716b571226fb3f7038f60087cf1fca24c33aa843c4761ab1",
-      "upstream_sha256": false
-    },
-    {
       "file": "kstuff.elf",
       "label": "kstuff-ng",
-      "repo": "alexmi256/kstuff-ng-14.23",
-      "tag": "14.23-no-tf-0c9b149",
+      "repo": "Fenix46/kstuff-ng-14.23",
+      "tag": "v0.1.1",
       "asset": "kstuff.elf",
-      "published_at": "2026-12-23T14:16:12Z",
-      "release_url": "https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/14.23-no-tf-0c9b149",
-      "url": "https://github.com/alexmi256/kstuff-ng-14.23/releases/download/14.23-no-tf-0c9b149/kstuff.elf",
-      "size": 2063016,
-      "sha256": "a45855725127059adfc380d135bcb8de37025ac073d1829c533e7c8de77f8ef3",
+      "published_at": "2026-12-23T20:25:01Z",
+      "release_url": "https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1",
+      "url": "https://github.com/Fenix46/kstuff-ng-14.23/releases/download/v0.1.1/kstuff.elf",
+      "size": 2071064,
+      "sha256": "53eafcda618a825c5e55a9c19a18eee2d8f9741a0256631288cf9d3cd579e1cd",
       "upstream_sha256": true
     },
     {
@@ -42,10 +29,10 @@
       "archive_sha256": "b28cc5bce04fe29864f8e8df575fc48b1891451dadca6f658befdb69d86ee1bf"
     }
   ],
-  "generated_at": "2026-12-23T19:46:42Z",
+  "generated_at": "2026-12-23T21:13:00Z",
   "site_partition_bytes": 13565952,
-  "static_bytes": 2248833,
-  "payload_bytes": 5860728,
+  "static_bytes": 2248237,
+  "payload_bytes": 5736424,
   "elnino_commit": "34bfec132ba5f9b212c2be34befdbd00964e2428",
-  "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta14-elnino-34bfec1"
+  "release_tag": "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14-elnino-34bfec1"
 }

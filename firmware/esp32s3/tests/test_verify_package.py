@@ -31,7 +31,7 @@ class VerifyPackageTests(unittest.TestCase):
             for relative in verify_package.REQUIRED_ELNINO_FILES
         }
         self.elnino_files["src/main.js"] = b"fixture main"
-        self.payloads = {"nanodns.elf": b"\x7fELF fixture payload"}
+        self.payloads = {"kstuff.elf": b"\x7fELF fixture payload"}
         self.committed_payloads = {
             "hello_world.elf": b"\x7fELF fixture hello world ioctl",
         }
@@ -231,7 +231,7 @@ class VerifyPackageTests(unittest.TestCase):
         lock["payloads"][0]["sha256"] = "0" * 64
         lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(verify_package.PackageVerificationError,
-                                    r"payloads/nanodns\.elf sha256 does not match"):
+                                    r"payloads/kstuff\.elf sha256 does not match"):
             verify_package.verify(self.project)
 
     def test_wrong_image_size_fails(self):

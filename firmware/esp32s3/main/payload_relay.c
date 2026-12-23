@@ -6,7 +6,6 @@ static const char *const ALLOWED_FILES[] = {
     "hello_world.elf",
     "shadowmountplus.elf",
     "kstuff.elf",
-    "nanodns.elf",
 };
 
 static int file_allowed(const char *file, size_t length)

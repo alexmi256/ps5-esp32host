@@ -48,7 +48,6 @@ class PayloadsTests(unittest.TestCase):
             "hello_world.elf": b"\x7fELF fixture hello world",
         }
         self.upstream_payloads = {
-            "nanodns.elf": b"\x7fELF fixture nanodns",
             "shadowmountplus.elf": b"\x7fELF fixture shadowmountplus",
             "kstuff.elf": b"\x7fELF fixture kstuff",
         }
@@ -139,11 +138,51 @@ class PayloadsTests(unittest.TestCase):
             for path in payloads.prepare.source_paths(self.repo)
         })
 
+    def test_specs_omit_nanodns_and_pin_upstream_kstuff(self):
+        files = [spec.filename for spec in payloads.SPECS]
+        self.assertEqual(files, ["kstuff.elf", "shadowmountplus.elf"])
+        self.assertNotIn("nanodns.elf", files)
+        kstuff = payloads.SPECS[0]
+        self.assertEqual(kstuff.repo, "Fenix46/kstuff-ng-14.23")
+        self.assertEqual(kstuff.asset, "kstuff.elf")
+        self.assertFalse(kstuff.allow_prerelease)
+        self.assertIsNone(kstuff.archive_member)
+        self.assertTrue(payloads.SPECS[1].allow_prerelease)
+
+    def test_repository_lock_excludes_nanodns_and_pins_kstuff_release(self):
+        lock = json.loads((PROJECT.parents[1] / "payloads" / "payloads.lock.json")
+                          .read_text(encoding="utf-8"))
+        entries = {entry["file"]: entry for entry in lock["payloads"]}
+        self.assertEqual(set(entries), {"kstuff.elf", "shadowmountplus.elf"})
+        self.assertNotIn("nanodns", json.dumps(lock).lower())
+        kstuff = entries["kstuff.elf"]
+        self.assertEqual(kstuff["repo"], "Fenix46/kstuff-ng-14.23")
+        self.assertEqual(kstuff["tag"], "v0.1.1")
+        self.assertEqual(kstuff["asset"], "kstuff.elf")
+        self.assertEqual(kstuff["size"], 2071064)
+        self.assertEqual(
+            kstuff["sha256"],
+            "53eafcda618a825c5e55a9c19a18eee2d8f9741a0256631288cf9d3cd579e1cd",
+        )
+        self.assertTrue(kstuff["upstream_sha256"])
+        self.assertEqual(
+            kstuff["release_url"],
+            "https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1",
+        )
+        self.assertEqual(entries["shadowmountplus.elf"]["tag"], "1.7beta14")
+        self.assertEqual(
+            lock["payload_bytes"],
+            sum(entry["size"] for entry in lock["payloads"]),
+        )
+        self.assertEqual(
+            lock["release_tag"],
+            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14-elnino-34bfec1",
+        )
+
     def test_summarize_tag_and_sources_include_elnino_short_sha(self):
         entries = [
-            {"label": "nanoDNS", "tag": "0.4", "size": 132352},
-            {"label": "kstuff-ng", "tag": "14.23-no-tf-0c9b149", "size": 2063016},
-            {"label": "ShadowMountPlus", "tag": "1.17beta13b", "size": 3643120},
+            {"label": "kstuff-ng", "tag": "v0.1.1", "size": 2071064},
+            {"label": "ShadowMountPlus", "tag": "1.7beta14", "size": 3665360},
         ]
         budget = 13565952
         shared = 12345
@@ -152,12 +191,12 @@ class PayloadsTests(unittest.TestCase):
         short = self.elnino_commit[:7]
         self.assertEqual(
             tag,
-            "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.17beta13b"
+            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14"
             f"-elnino-{short}",
         )
         self.assertEqual(
             sources,
-            "nanoDNS 0.4 + kstuff-ng 14.23-no-tf-0c9b149 + ShadowMountPlus 1.17beta13b"
+            "kstuff-ng v0.1.1 + ShadowMountPlus 1.7beta14"
             f" + ElNino {short}",
         )
         self.assertEqual(total, sum(entry["size"] for entry in entries))
@@ -171,7 +210,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertIn(f"{used:,} / {limit:,}", text)
 
     def test_summarize_rejects_combined_budget_overrun(self):
-        entries = [{"label": "nanoDNS", "tag": "0.4", "size": 1000}]
+        entries = [{"label": "kstuff-ng", "tag": "v0.1.1", "size": 1000}]
         with self.assertRaisesRegex(SystemExit, "budget"):
             payloads.summarize(entries, 1000, 0, self.elnino_commit)
 
@@ -187,9 +226,9 @@ class PayloadsTests(unittest.TestCase):
             "shadowmountplus.elf", "drakmor/ShadowMountPlus",
             "ShadowMountPlus_{tag}.zip", "ShadowMountPlus",
             archive_member="shadowmountplus.elf")
-        asset_name = asset_name or "ShadowMountPlus_1.17beta13b.zip"
+        asset_name = asset_name or "ShadowMountPlus_1.7beta14.zip"
         release = {
-            "tag_name": "1.17beta13b",
+            "tag_name": "1.7beta14",
             "published_at": "2026-12-22T00:00:00Z",
             "html_url": "https://example.invalid/release",
             "assets": [{
@@ -203,7 +242,7 @@ class PayloadsTests(unittest.TestCase):
                 mock.patch.object(payloads, "download", return_value=blob), \
                 mock.patch.object(payloads, "sidecar_digest", return_value=None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            return payloads.fetch([(spec, "1.17beta13b")], None, directory), directory
+            return payloads.fetch([(spec, "1.7beta14")], None, directory), directory
 
     def test_zip_spec_extracts_member_and_records_metadata(self):
         elf = b"\x7fELF fixture shadowmountplus from zip"
@@ -216,9 +255,9 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual((directory / "shadowmountplus.elf").read_bytes(), elf)
         entry = lock["payloads"][0]
         self.assertEqual(entry["file"], "shadowmountplus.elf")
-        self.assertEqual(entry["asset"], "ShadowMountPlus_1.17beta13b.zip")
+        self.assertEqual(entry["asset"], "ShadowMountPlus_1.7beta14.zip")
         self.assertEqual(entry["url"],
-                         "https://example.invalid/ShadowMountPlus_1.17beta13b.zip")
+                         "https://example.invalid/ShadowMountPlus_1.7beta14.zip")
         self.assertEqual(entry["member"], "shadowmountplus.elf")
         self.assertEqual(entry["archive_sha256"], hashlib.sha256(blob).hexdigest())
         self.assertEqual(entry["size"], len(elf))
@@ -227,14 +266,14 @@ class PayloadsTests(unittest.TestCase):
 
     def test_zip_spec_picks_release_zip_by_suffix(self):
         blob = self._zip_bytes({"shadowmountplus.elf": b"\x7fELF fixture"})
-        release = {"tag_name": "1.17beta13b", "assets": [
+        release = {"tag_name": "1.7beta14", "assets": [
             {"name": "notes.txt", "size": 3},
-            {"name": "ShadowMountPlus_1.17beta13b.zip", "size": len(blob),
+            {"name": "ShadowMountPlus_1.7beta14.zip", "size": len(blob),
              "browser_download_url": "https://example.invalid/archive.zip"},
         ]}
-        spec = payloads.SPECS[2]
+        spec = payloads.SPECS[1]
         self.assertEqual(payloads.pick_asset(spec, release)["name"],
-                         "ShadowMountPlus_1.17beta13b.zip")
+                         "ShadowMountPlus_1.7beta14.zip")
         release["assets"][1]["name"] = "ShadowMountPlus.zip"
         self.assertEqual(payloads.pick_asset(spec, release)["name"],
                          "ShadowMountPlus.zip")
@@ -255,12 +294,12 @@ class PayloadsTests(unittest.TestCase):
             self._fetch_archive(stream.getvalue())
 
     def test_zip_spec_multiple_zip_asset_candidates_fails(self):
-        release = {"tag_name": "1.17beta13b", "assets": [
-            {"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1},
+        release = {"tag_name": "1.7beta14", "assets": [
+            {"name": "ShadowMountPlus_1.7beta14.zip", "size": 1},
             {"name": "ShadowMountPlus_extra.zip", "size": 1},
         ]}
         with self.assertRaisesRegex(SystemExit, "Cannot pick"):
-            payloads.pick_asset(payloads.SPECS[2], release)
+            payloads.pick_asset(payloads.SPECS[1], release)
 
     def test_zip_spec_directory_member_fails(self):
         blob = self._zip_bytes({"docs/": b""})
@@ -297,21 +336,22 @@ class PayloadsTests(unittest.TestCase):
         self.assertFalse((self.repo / "payloads-out" / "shadowmountplus.elf").exists())
 
     def test_direct_elf_spec_behaviour_unchanged(self):
-        for spec in payloads.SPECS[:2]:
-            self.assertIsNone(spec.archive_member)
+        self.assertEqual(len(payloads.SPECS), 2)
+        self.assertIsNone(payloads.SPECS[0].archive_member)
+        self.assertIsNotNone(payloads.SPECS[1].archive_member)
         elf = b"\x7fELF fixture direct"
         spec = payloads.SPECS[0]
-        release = {"tag_name": "0.4", "published_at": "2026-08-04T18:27:26Z",
+        release = {"tag_name": "v0.1.1", "published_at": "2026-12-23T20:25:01Z",
                    "html_url": "https://example.invalid/release",
-                   "assets": [{"name": "nanodns.elf", "size": len(elf),
-                               "browser_download_url": "https://example.invalid/nanodns.elf"}]}
+                   "assets": [{"name": "kstuff.elf", "size": len(elf),
+                               "browser_download_url": "https://example.invalid/kstuff.elf"}]}
         directory = self.repo / "direct-out"
         with mock.patch.object(payloads, "resolve_release", return_value=release), \
                 mock.patch.object(payloads, "download", return_value=elf), \
                 mock.patch.object(payloads, "sidecar_digest", return_value=None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            lock = payloads.fetch([(spec, "0.4")], None, directory)
-        self.assertEqual((directory / "nanodns.elf").read_bytes(), elf)
+            lock = payloads.fetch([(spec, "v0.1.1")], None, directory)
+        self.assertEqual((directory / "kstuff.elf").read_bytes(), elf)
         entry = lock["payloads"][0]
         self.assertEqual(set(entry), {
             "file", "label", "repo", "tag", "asset", "published_at",
@@ -320,76 +360,76 @@ class PayloadsTests(unittest.TestCase):
 
     def test_resolve_release_allows_prerelease_for_zip_spec(self):
         releases = [
-            {"tag_name": "1.7beta14", "draft": True, "prerelease": True,
+            {"tag_name": "1.7beta14a", "draft": True, "prerelease": True,
              "published_at": "2026-12-24T00:00:00Z",
+             "assets": [{"name": "ShadowMountPlus_1.7beta14a.zip", "size": 1}]},
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-23T19:38:55Z",
              "assets": [{"name": "ShadowMountPlus_1.7beta14.zip", "size": 1}]},
-            {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
-             "published_at": "2026-12-22T16:50:10Z",
-             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
             {"tag_name": "1.7beta11", "draft": False, "prerelease": False,
              "published_at": "2026-10-29T21:22:45Z",
              "assets": [{"name": "ShadowMountPlus_1.7beta11.zip", "size": 1}]},
         ]
         with mock.patch.object(payloads, "api_json", return_value=releases) as api:
-            release = payloads.resolve_release(payloads.SPECS[2], "", None)
-        self.assertEqual(release["tag_name"], "1.17beta13b")
+            release = payloads.resolve_release(payloads.SPECS[1], "", None)
+        self.assertEqual(release["tag_name"], "1.7beta14")
         api.assert_called_once_with(
             "/repos/drakmor/ShadowMountPlus/releases?per_page=100", None)
 
     def test_resolve_release_skips_newest_assetless_release(self):
         releases = [
-            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+            {"tag_name": "1.7beta14a", "draft": False, "prerelease": True,
              "published_at": "2026-12-24T00:00:00Z", "assets": []},
-            {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
-             "published_at": "2026-12-22T16:50:10Z",
-             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-23T19:38:55Z",
+             "assets": [{"name": "ShadowMountPlus_1.7beta14.zip", "size": 1}]},
         ]
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
-            release = payloads.resolve_release(payloads.SPECS[2], "", None,
+            release = payloads.resolve_release(payloads.SPECS[1], "", None,
                                                releases=releases)
-        self.assertEqual(release["tag_name"], "1.17beta13b")
+        self.assertEqual(release["tag_name"], "1.7beta14")
         output = stdout.getvalue()
-        self.assertIn("skipping drakmor/ShadowMountPlus 1.7beta14", output)
+        self.assertIn("skipping drakmor/ShadowMountPlus 1.7beta14a", output)
         self.assertIn("publishes no assets", output)
-        self.assertIn("selected usable release 1.17beta13b", output)
+        self.assertIn("selected usable release 1.7beta14", output)
 
     def test_resolve_release_skips_mismatched_asset_release(self):
         releases = [
-            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+            {"tag_name": "1.7beta14a", "draft": False, "prerelease": True,
              "published_at": "2026-12-24T00:00:00Z",
              "assets": [{"name": "notes.txt", "size": 3}]},
-            {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
-             "published_at": "2026-12-22T16:50:10Z",
-             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-23T19:38:55Z",
+             "assets": [{"name": "ShadowMountPlus_1.7beta14.zip", "size": 1}]},
         ]
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
-            release = payloads.resolve_release(payloads.SPECS[2], "", None,
+            release = payloads.resolve_release(payloads.SPECS[1], "", None,
                                                releases=releases)
-        self.assertEqual(release["tag_name"], "1.17beta13b")
+        self.assertEqual(release["tag_name"], "1.7beta14")
         self.assertIn("has no matching asset", stdout.getvalue())
 
     def test_resolve_release_skips_release_with_ambiguous_assets(self):
         releases = [
-            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+            {"tag_name": "1.7beta14a", "draft": False, "prerelease": True,
              "published_at": "2026-12-24T00:00:00Z",
-             "assets": [{"name": "ShadowMountPlus_1.7beta14.zip", "size": 1},
+             "assets": [{"name": "ShadowMountPlus_1.7beta14a.zip", "size": 1},
                         {"name": "ShadowMountPlus_extra.zip", "size": 1}]},
-            {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
-             "published_at": "2026-12-22T16:50:10Z",
-             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-23T19:38:55Z",
+             "assets": [{"name": "ShadowMountPlus_1.7beta14.zip", "size": 1}]},
         ]
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
-            release = payloads.resolve_release(payloads.SPECS[2], "", None,
+            release = payloads.resolve_release(payloads.SPECS[1], "", None,
                                                releases=releases)
-        self.assertEqual(release["tag_name"], "1.17beta13b")
+        self.assertEqual(release["tag_name"], "1.7beta14")
         self.assertIn("has multiple matching assets", stdout.getvalue())
 
     def test_resolve_release_errors_when_no_release_has_usable_asset(self):
         releases = [
-            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+            {"tag_name": "1.7beta14a", "draft": False, "prerelease": True,
              "published_at": "2026-12-24T00:00:00Z", "assets": []},
             {"tag_name": "1.7beta13", "draft": False, "prerelease": True,
              "published_at": "2026-12-22T16:50:10Z",
@@ -397,7 +437,7 @@ class PayloadsTests(unittest.TestCase):
         ]
         with contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(SystemExit, "no release with a usable asset"):
-                payloads.resolve_release(payloads.SPECS[2], "", None,
+                payloads.resolve_release(payloads.SPECS[1], "", None,
                                          releases=releases)
 
     def test_pinned_assetless_tag_still_errors(self):
@@ -406,60 +446,63 @@ class PayloadsTests(unittest.TestCase):
         directory = self.repo / "pinned-out"
         with mock.patch.object(payloads, "api_json", return_value=release) as api:
             with self.assertRaisesRegex(SystemExit, "publishes no assets"):
-                payloads.fetch([(payloads.SPECS[2], "1.7beta14")], None, directory)
+                payloads.fetch([(payloads.SPECS[1], "1.7beta14")], None, directory)
         api.assert_called_once_with(
             "/repos/drakmor/ShadowMountPlus/releases/tags/1.7beta14", None)
 
     def test_resolve_release_uses_latest_stable_for_direct_spec(self):
-        spec = payloads.SPECS[1]
+        spec = payloads.SPECS[0]
         releases = [
-            {"tag_name": "newer-prerelease", "draft": False, "prerelease": True,
+            {"tag_name": "v0.1.2-rc1", "draft": False, "prerelease": True,
              "published_at": "2026-12-24T00:00:00Z",
              "assets": [{"name": "kstuff.elf", "size": 1}]},
-            {"tag_name": "14.23-no-tf-0c9b149", "draft": False, "prerelease": False,
-             "published_at": "2026-12-23T14:16:12Z",
+            {"tag_name": "v0.1.1", "draft": False, "prerelease": False,
+             "published_at": "2026-12-23T20:25:01Z",
              "assets": [{"name": "kstuff.elf", "size": 1}]},
         ]
         with mock.patch.object(payloads, "api_json", return_value=releases) as api:
             result = payloads.resolve_release(spec, "", None)
-        self.assertEqual(result["tag_name"], "14.23-no-tf-0c9b149")
+        self.assertEqual(result["tag_name"], "v0.1.1")
         api.assert_called_once_with(
-            "/repos/alexmi256/kstuff-ng-14.23/releases?per_page=100", None)
+            "/repos/Fenix46/kstuff-ng-14.23/releases?per_page=100", None)
 
     def test_direct_spec_skips_release_with_wrong_asset(self):
         releases = [
-            {"tag_name": "0.5", "draft": False, "prerelease": False,
+            {"tag_name": "v0.1.2", "draft": False, "prerelease": False,
              "published_at": "2026-12-24T00:00:00Z",
-             "assets": [{"name": "nanodns-windows.exe", "size": 1}]},
-            {"tag_name": "0.4", "draft": False, "prerelease": False,
-             "published_at": "2026-08-04T18:27:26Z",
-             "assets": [{"name": "nanodns.elf", "size": 1}]},
+             "assets": [{"name": "kstuff-windows.exe", "size": 1}]},
+            {"tag_name": "v0.1.1", "draft": False, "prerelease": False,
+             "published_at": "2026-12-23T20:25:01Z",
+             "assets": [{"name": "kstuff.elf", "size": 1}]},
         ]
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
             result = payloads.resolve_release(payloads.SPECS[0], "", None,
                                               releases=releases)
-        self.assertEqual(result["tag_name"], "0.4")
-        self.assertIn("skipping drakmor/nanoDNS 0.5", stdout.getvalue())
+        self.assertEqual(result["tag_name"], "v0.1.1")
+        self.assertIn("skipping Fenix46/kstuff-ng-14.23 v0.1.2", stdout.getvalue())
 
     def test_resolve_release_explicit_tag_uses_tag_endpoint(self):
-        release = {"tag_name": "1.17beta13b", "draft": False, "prerelease": True}
+        release = {"tag_name": "1.7beta14", "draft": False, "prerelease": True}
         with mock.patch.object(payloads, "api_json", return_value=release) as api:
-            result = payloads.resolve_release(payloads.SPECS[2], "1.17beta13b", None)
+            result = payloads.resolve_release(payloads.SPECS[1], "1.7beta14", None)
         self.assertEqual(result, release)
         api.assert_called_once_with(
-            "/repos/drakmor/ShadowMountPlus/releases/tags/1.17beta13b", None)
+            "/repos/drakmor/ShadowMountPlus/releases/tags/1.7beta14", None)
 
     def test_existing_payload_tag_flags_still_parse(self):
         args = payloads.parse_args([
-            "--nanodns", "v1", "--kstuff", "v2", "--shadowmountplus", "v3",
+            "--kstuff", "v2", "--shadowmountplus", "v3",
             "--summary", "/tmp/lock.json", "--print-json",
         ])
-        self.assertEqual(args.nanodns, "v1")
+        self.assertFalse(hasattr(args, "nanodns"))
         self.assertEqual(args.kstuffng, "v2")
         self.assertEqual(args.shadowmountplus, "v3")
         self.assertEqual(args.summary, "/tmp/lock.json")
         self.assertTrue(args.print_json)
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                payloads.parse_args(["--nanodns", "0.4"])
 
     def test_main_records_elnino_commit_and_combined_tag_without_network(self):
         payload_dir = self.repo / "payloads-out"
@@ -494,9 +537,8 @@ class PayloadsTests(unittest.TestCase):
                 mock.patch.object(payloads, "fetch", side_effect=fake_fetch), \
                 contextlib.redirect_stdout(stdout):
             code = payloads.main([
-                "--nanodns", "0.4",
-                "--kstuff", "14.23-no-tf-0c9b149",
-                "--shadowmountplus", "1.17beta13b",
+                "--kstuff", "v0.1.1",
+                "--shadowmountplus", "1.7beta14",
                 "--payload-dir", str(payload_dir),
                 "--summary", str(summary),
                 "--github-output", str(github_output),
@@ -505,7 +547,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         lock = json.loads(summary.read_text())
         expected_tag = (
-            "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.17beta13b"
+            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14"
             f"-elnino-{self.elnino_commit[:7]}"
         )
         self.assertEqual(lock["elnino_commit"], self.elnino_commit)
@@ -515,7 +557,9 @@ class PayloadsTests(unittest.TestCase):
             lock["payload_bytes"],
             sum(entry["size"] for entry in lock["payloads"]),
         )
-        self.assertEqual(len(lock["payloads"]), 3)
+        self.assertEqual(len(lock["payloads"]), 2)
+        self.assertEqual({entry["file"] for entry in lock["payloads"]},
+                         set(payloads.prepare.UPSTREAM))
         output = github_output.read_text()
         self.assertIn(f"tag={expected_tag}\n", output)
         self.assertIn(" + ElNino ", output)

@@ -22,9 +22,9 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[1]
 REPO = PROJECT.parents[1]
 PAYLOADS = ["elfldr-ps5-1360.elf", "kexp_2026_05_25.bin", "hello_world.elf",
-            "nanodns.elf", "shadowmountplus.elf", "kstuff.elf"]
+            "shadowmountplus.elf", "kstuff.elf"]
 # Payloads fetched from upstream releases and pinned by payloads.lock.json.
-UPSTREAM = ("nanodns.elf", "shadowmountplus.elf", "kstuff.elf")
+UPSTREAM = ("shadowmountplus.elf", "kstuff.elf")
 SITE_BUDGET_FRACTION = 0.70
 ELNINO_LOGO_LINE = b'<img class="project-logo" src="project-logo.png" alt="ElNino" />'
 ELNINO_EXCLUDED_JS = {

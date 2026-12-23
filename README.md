@@ -21,25 +21,27 @@ submodule (`elnino/`, declared in `.gitmodules`). The exact upstream commit is
 recorded in the build's `elnino.lock.json` and `payloads.lock.json` and in the
 release tag, which ends with `-elnino-<short-sha>`.
 
-**ElNino payload delivery is automatic (new/experimental, diagnostic 14.20
-build):** after the ElNino chain succeeds, the repo-owned overlay sender waits
-10 seconds for `elfldr` and the console to settle, then makes same-origin
-requests to the board (`/send-payloads?file=hello_world.elf`, then
-`/send-payloads?file=shadowmountplus.elf` with a 10-second pause between them).
-For each request the board issues elfldr's HTTP loader request
+**ElNino payload delivery is automatic (new/experimental):** after the ElNino
+chain succeeds, the repo-owned overlay sender waits 15 seconds for `elfldr` and
+the console to settle, then makes same-origin requests to the board
+(`/send-payloads?file=kstuff.elf`, pauses 10 seconds, then
+`/send-payloads?file=shadowmountplus.elf`). `hello_world.elf` stays bundled for
+manual diagnostics but is not sent automatically. For each request the board
+issues elfldr's HTTP loader request
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's DHCP IP
 on port 9021. The page no longer performs post-boot console network calls:
 those native syscall/arena calls were removed after they triggered
-CE-108262-9. `kstuff.elf` is currently skipped because the
-pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table only covers 14.00,
-14.10 and 14.23 (no 14.20 profile), and loading it on 14.20 triggered
-CE-108262-9 / low-memory system errors; `nanodns.elf` is skipped because
-nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.7beta14
-declares support for 14.00–14.42. The sender is new and still needs validation
-on a real 14.x console. The committed `hello_world.elf` test payload is built
-from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a
-`Hello, world!` system notification. ElNino runs its own chain; the Relapse R2
-payload flow below does not apply to 14.x consoles.
+CE-108262-9. The bundled `kstuff.elf` is ElKerninoStuff
+(`Fenix46/kstuff-ng-14.23`) `v0.1.1`; its primary target is 14.23 no-TF and its
+FPKG profile table covers 14.00, 14.10 and 14.23 only (no 14.20 profile), so
+14.20 behavior remains experimental; loading an earlier build on 14.20
+triggered CE-108262-9 / low-memory errors, and ShadowMountPlus may wait if
+kstuff does not start. ShadowMountPlus 1.7beta14 declares support for
+14.00–14.42. The sender is new and still needs validation on a real 14.x
+console. The committed `hello_world.elf` test payload is built from
+`ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a `Hello, world!`
+system notification. ElNino runs its own chain; the Relapse R2 payload flow
+below does not apply to 14.x consoles.
 
 ## Download and flash
 
@@ -105,15 +107,14 @@ local hosting works.
 On Relapse firmware (7.00–13.60), after the exploit starts the ELF loader,
 press **R2** to send:
 
-1. `nanodns.elf`
+1. `kstuff.elf`
 2. `shadowmountplus.elf`
-3. `kstuff.elf`
 
 On ElNino firmware (14.00, 14.10, 14.20, 14.22 or 14.23), the console is
 redirected to `/elnino/` and the ElNino chain runs automatically. After
-"Jailbreak complete", the staged overlay sender waits 10 seconds for `elfldr`
-and the console to settle, then fetches `/send-payloads?file=hello_world.elf`
-from the board, pauses 10 seconds, and fetches
+"Jailbreak complete", the staged overlay sender waits 15 seconds for `elfldr`
+and the console to settle, then fetches `/send-payloads?file=kstuff.elf` from
+the board, pauses 10 seconds, and fetches
 `/send-payloads?file=shadowmountplus.elf`. For each request the board sends
 elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP
 on port 9021, which downloads the payload from `192.168.4.1` and spawns it.
@@ -122,20 +123,18 @@ removed after it caused CE-108262-9. `/send-payloads?file=<name>` can also be
 called manually for diagnostics: the query parser accepts percent-encoded values
 and ignores extra parameters, enforces the exact bundled filename allowlist, and
 relays to the requesting IPv4 peer or, if that cannot be determined, the last
-DHCP-assigned station IP. Payload ELFs under `/payloads/` are served with an
-explicit `Content-Length` from a PSRAM buffer because elfldr's HTTP URI client
-requires `Content-Length` (chunked responses fail silently in elfldr); this is
-the fix after the no-op relay test where the board queued the payload but
-nothing ran on the console. Site assets remain chunked. Error responses (HTTP 400/500) include the reason in
-the body, and the overlay logs the response body on failure.
-`kstuff.elf` is skipped for now because the pinned
-Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (its table covers 14.00,
-14.10 and 14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 only
-declares support through 13.60. This automatic sender is a diagnostic build for
-14.20, is new and experimental, and needs a real-console run. The firmware
-ranges describe exploit support; individual payload compatibility and exploit
-stability can vary. Hosting the page does not guarantee a successful exploit
-run. Reload or reboot the console if the exploit stalls or crashes.
+DHCP-assigned station IP. `hello_world.elf` remains bundled for manual
+diagnostics and is not auto-sent. Payload ELFs under `/payloads/` are served
+with an explicit `Content-Length` from a PSRAM buffer because elfldr's HTTP URI
+client requires `Content-Length` (chunked responses fail silently in elfldr);
+this is the fix after the no-op relay test where the board queued the payload
+but nothing ran on the console. Site assets remain chunked. Error responses
+(HTTP 400/500) include the reason in the body, and the overlay logs the
+response body on failure. This automatic sender is new and experimental, and
+needs a real-console run. The firmware ranges describe exploit support;
+individual payload compatibility and exploit stability can vary. Hosting the
+page does not guarantee a successful exploit run. Reload or reboot the console
+if the exploit stalls or crashes.
 
 ## What runs on the board
 
@@ -159,21 +158,33 @@ releases and pins tag, size and SHA-256 in
 | Bundled file | Source |
 | --- | --- |
 | `hello_world.elf` | Committed test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification |
-| `nanodns.elf` | [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS/releases) |
-| `kstuff.elf` | [Fenix46/kstuff-ng-14.23](https://github.com/Fenix46/kstuff-ng-14.23) no-TF 14.xx experimental build (`feat/14.23-no-tf`, commit `0c9b1496`), pinned via [alexmi256/kstuff-ng-14.23 release `14.23-no-tf-0c9b149`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/14.23-no-tf-0c9b149); upstream credit [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) |
+| `kstuff.elf` | [ElKerninoStuff / Fenix46/kstuff-ng-14.23 `v0.1.1`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases) |
+
+nanoDNS is not bundled or served by this build. Upstream `drakmor/nanoDNS` is a
+passive on-console DNS proxy that binds UDP/53 on the console (default
+`127.0.0.1`/`::1`), overrides Sony domains to `0.0.0.0`, and forwards other
+names to upstream Internet resolvers. This offline ESP32 AP already answers DNS
+at `192.168.4.1`: `manuals.playstation.net` and `ps5.host` resolve to the board
+and everything else is NXDOMAIN with no upstream. Pointing the PS5 at
+`127.0.0.1` would also break the board's User's Guide redirect, so nanoDNS is
+dropped from all future builds and is not sent by ElNino or Relapse R2. Its
+release notes list PS5 1.00–14.23, but it is still not needed by this offline
+host.
 
 `payloads/hello_world.elf` (112,784 bytes, SHA-256
 `6a24d47d52cd80c51412e7cbcbb6cbce2754ec609e79558a853f72cc59c520be`) is
-committed directly rather than pinned in `payloads.lock.json`; it is used to
-verify the diagnostic payload-loading path before upstream payloads are sent.
+committed directly rather than pinned in `payloads.lock.json`; it remains
+bundled for manual diagnostic payload-loading tests.
 
-The bundled `kstuff.elf` is currently the custom experimental Fenix46
-`kstuff-ng-14.23` no-TF 14.xx build (`feat/14.23-no-tf`, commit `0c9b1496`),
-pinned through fork release `14.23-no-tf-0c9b149` because upstream publishes no
-release asset. Its FPKG profile table covers 14.00, 14.10 and 14.23 only, so it
-has no 14.20 profile and is not sent by the current diagnostic sequence.
-EchoStretch/kstuff-ng remains upstream credit.
+The bundled `kstuff.elf` is ElKerninoStuff `v0.1.1` from
+[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1)
+(2,071,064 bytes, SHA-256
+`53eafcda618a825c5e55a9c19a18eee2d8f9741a0256631288cf9d3cd579e1cd`),
+resolved directly from the upstream release asset with its `.sha256` sidecar.
+It primarily targets 14.23 no-TF; its FPKG profile table covers 14.00, 14.10
+and 14.23 only, with no 14.20 profile, so 14.20 behavior remains experimental
+and ShadowMountPlus may wait if kstuff does not start.
 
 The image also serves the ElNino chain from the pinned
 [BreadJS/elnino](https://github.com/BreadJS/elnino) submodule. It provides the
@@ -182,19 +193,18 @@ ElNino site and its exact upstream `elfldr.elf` under `/elnino/`. Automatic
 `firmware/esp32s3/elnino-overlay/payload-sender.js`, which `prepare.py` stages
 as `elnino/src/payload-sender.js` and wires into the staged `src/main.js` after
 success; the `elnino/` submodule itself is left untouched. The sender waits
-10 seconds after success for `elfldr` and the console to settle, then fetches
-`/send-payloads?file=hello_world.elf` from the board, pauses 10 seconds, and
-fetches `/send-payloads?file=shadowmountplus.elf`. The board relays each file
-by sending elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the
+15 seconds after success for `elfldr` and the console to settle, then fetches
+`/send-payloads?file=kstuff.elf` from the board, pauses 10 seconds, and fetches
+`/send-payloads?file=shadowmountplus.elf`. The board relays each file by
+sending elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the
 console's DHCP IP on port 9021; `pipe=0` keeps the spawned payload from
 inheriting elfldr's client connection. Post-boot native syscall/arena code was
 removed from the overlay after CE-108262-9. The `/send-payloads?file=<name>`
 endpoint is also available for manual/diagnostic use; it accepts percent-encoded
 filenames and extra query parameters, enforces the exact allowlist, falls back
 from the requesting peer to the last DHCP-assigned station IP, and returns the
-specific error reason in the 400/500 response body. It skips `kstuff.elf`
-(no 14.20 profile in the pinned fork) and `nanodns.elf` (nanoDNS 0.4 supports
-only through 13.60) for now.
+specific error reason in the 400/500 response body. `hello_world.elf` remains
+bundled for manual diagnostics and is not auto-sent.
 
 `prepare.py` stages only the ElNino runtime subset: it omits
 `project-logo.png`, `README.md`, the debug boot duplicates
@@ -209,22 +219,22 @@ release tag now ends in `-elnino-<short-sha>` so the ElNino revision is part of
 the release identity.
 
 To publish an image with the newest of each, open **Actions → Build ESP32-S3
-firmware → Run workflow** and leave the three tag fields empty. The run resolves
+firmware → Run workflow** and leave the two tag fields empty. The run resolves
 the newest release of each project (including ShadowMountPlus prerelease
 betas), downloads the ELF or release archive assets, builds the firmware in the
 ESP-IDF 5.4.2 container, verifies the package, and publishes a release whose tag
 names the payload set and the ElNino short commit (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.17beta13b-elnino-34bfec1`).
+`esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14-elnino-34bfec1`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
-All three upstream payloads plus the committed exploit files, `hello_world.elf`,
+Both upstream payloads plus the committed exploit files, `hello_world.elf`,
 site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
-70 % of it, and the combined staged set currently uses 8,109,561 bytes (about
-7.73 MiB: 5.59 MiB of upstream payloads, plus 2.14 MiB of committed site,
-exploit, hello_world and ElNino files; 85.4 % of that 70 % budget), leaving
-roughly 1.32 MiB under the budget before a layout change is needed.
+70 % of it, and the combined staged set currently uses 7,984,661 bytes (about
+7.61 MiB: 5.47 MiB of upstream payloads, plus 2.14 MiB of committed site,
+exploit, hello_world and ElNino files; 84.1 % of that 70 % budget), leaving
+roughly 1.44 MiB under the budget before a layout change is needed.
 
 ## Updating ElNino (new firmware support)
 
@@ -259,19 +269,16 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new
 4. **Push a PR, publish, and flash.** Push the submodule bump and doc updates on a PR; CI builds and verifies the image and uploads a workflow artifact without publishing. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow**, leaving the payload tag fields empty to resolve the newest payload releases (including ShadowMountPlus prerelease betas, or fill one in to pin/roll back a payload). The resulting release tag includes the new ElNino short SHA. Download the release ZIP or `.bin` and flash it as described in [FLASHING.md](firmware/esp32s3/FLASHING.md).
 
 ElNino 14.x payload delivery is automatic and experimental: the staged overlay
-sender waits 10 seconds after success for `elfldr` and the console to settle,
-fetches `/send-payloads?file=hello_world.elf` from the board, pauses 10
-seconds, then fetches `/send-payloads?file=shadowmountplus.elf`. The board
-sends elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the
-console IP on port 9021. Post-boot native syscall/arena calls were removed
-after CE-108262-9; the `/send-payloads` endpoint is also usable manually for
-diagnostics. `kstuff.elf` is skipped for now because the pinned
-Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (only 14.00, 14.10 and
-14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 still declares support
-only through 13.60. ShadowMountPlus 1.7beta14 declares support for 14.00–14.42,
-and the committed `hello_world.elf` test payload comes from `ps5-payload-sdk`
-`samples/hello_world` (GPL-3.0). Validate the sender on a real 14.x console
-before treating it as stable.
+sender waits 15 seconds after success for `elfldr` and the console to settle,
+fetches `/send-payloads?file=kstuff.elf` from the board, pauses 10 seconds,
+then fetches `/send-payloads?file=shadowmountplus.elf`. The board sends elfldr
+`GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
+9021. Post-boot native syscall/arena calls were removed after CE-108262-9;
+`/send-payloads` is also usable manually for diagnostics. `hello_world.elf`
+remains bundled for manual diagnostics and is not auto-sent. ShadowMountPlus
+1.7beta14 declares support for 14.00–14.42, and the committed `hello_world.elf`
+test payload comes from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
+Validate the sender on a real 14.x console.
 
 ## Troubleshooting and source build
 

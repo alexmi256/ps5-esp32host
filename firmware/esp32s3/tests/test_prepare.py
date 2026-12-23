@@ -36,7 +36,6 @@ class PrepareTests(unittest.TestCase):
             "elfldr-ps5-1360.elf": b"\x7fELF fixture ps5 elfldr",
             "kexp_2026_05_25.bin": b"fixture kexp",
             "hello_world.elf": b"\x7fELF fixture hello world",
-            "nanodns.elf": b"\x7fELF fixture nanodns",
             "shadowmountplus.elf": b"\x7fELF fixture shadowmountplus",
             "kstuff.elf": b"\x7fELF fixture kstuff",
         }
@@ -118,7 +117,6 @@ class PrepareTests(unittest.TestCase):
             "payloads/elfldr-ps5-1360.elf",
             "payloads/kexp_2026_05_25.bin",
             "payloads/hello_world.elf",
-            "payloads/nanodns.elf",
             "payloads/shadowmountplus.elf",
             "payloads/kstuff.elf",
             "elnino/index.html",
@@ -234,7 +232,7 @@ class PrepareTests(unittest.TestCase):
         for forbidden in ("native_syscall", "SYSCALL", "send_network", "arena_",
                           "malloc(", "write_buffer", "socket"):
             self.assertNotIn(forbidden, overlay)
-        self.assertIn("ELNINO_INITIAL_DELAY_MS = 10000;", overlay)
+        self.assertIn("ELNINO_INITIAL_DELAY_MS = 15000;", overlay)
         self.assertIn("ELNINO_PAYLOAD_PAUSE_MS = 10000;", overlay)
         self.assertIn(
             "await fetch('/send-payloads?file=' + encodeURIComponent(name), "
@@ -242,22 +240,25 @@ class PrepareTests(unittest.TestCase):
         self.assertNotIn("elnino_wait_for_elfldr", overlay)
         body = overlay[overlay.index("async function elnino_send_payloads()"):]
         initial = body.index("await elnino_sleep(ELNINO_INITIAL_DELAY_MS);")
-        hello = body.index("await elnino_request_payload('hello_world.elf');")
+        kstuff = body.index("await elnino_request_payload('kstuff.elf');")
         pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
         shadow = body.index("await elnino_request_payload('shadowmountplus.elf');")
-        self.assertLess(initial, hello)
-        self.assertLess(hello, pause)
+        self.assertLess(initial, kstuff)
+        self.assertLess(kstuff, pause)
         self.assertLess(pause, shadow)
         self.assertNotIn("elnino_sleep", body[shadow:])
         self.assertEqual(overlay.count("await elnino_request_payload('"), 2)
-        self.assertNotIn("/send-payloads?file=hello_world.elf", overlay)
-        self.assertNotIn("await elnino_request_payload('kstuff.elf');", overlay)
-        self.assertNotIn("await elnino_request_payload('nanodns.elf');", overlay)
-        self.assertIn("kstuff is skipped for now", overlay)
-        self.assertIn("nanoDNS is skipped for now", overlay)
+        self.assertNotIn("hello_world.elf", overlay)
+        self.assertNotIn("nanodns", overlay.lower())
         self.assertIn("await response.text()", overlay)
         self.assertIn("logger.error(elnino_error_text(error));", overlay)
-        self.assertNotIn("Failed to queue hello_world.elf: ${", overlay)
+        self.assertNotIn("Failed to queue kstuff.elf: ${", overlay)
+
+    def test_committed_and_upstream_payload_lists_omit_nanodns(self):
+        self.assertNotIn("nanodns.elf", prepare.PAYLOADS)
+        self.assertNotIn("nanodns.elf", prepare.UPSTREAM)
+        self.assertEqual(set(prepare.UPSTREAM),
+                         {"shadowmountplus.elf", "kstuff.elf"})
 
 
 if __name__ == "__main__":
