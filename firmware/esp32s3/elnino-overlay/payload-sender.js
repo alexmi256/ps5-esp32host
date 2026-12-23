@@ -100,29 +100,29 @@ async function elnino_wait_for_relay(name) {
 async function elnino_send_payloads() {
   logger.info('Automatic payload sender starting.');
   try {
-    // Let elfldr and the console settle after jailbreak success before the
-    // board contacts the console.
+    // Temporary diagnostic sequence: hello_world.elf first, wait 10 seconds
+    // after its relay completes, then kstuff.elf. shadowmountplus.elf remains
+    // bundled and allowlisted but is intentionally not auto-sent in this build.
     logger.info(
       `Waiting ${ELNINO_INITIAL_DELAY_MS / 1000} seconds after jailbreak success before contacting the board...`
     );
     await elnino_sleep(ELNINO_INITIAL_DELAY_MS);
 
-    // Upstream recommended order: kstuff first, then ShadowMountPlus.
     try {
-      await elnino_request_payload('kstuff.elf');
-      await elnino_wait_for_relay('kstuff.elf');
+      await elnino_request_payload('hello_world.elf');
+      await elnino_wait_for_relay('hello_world.elf');
     } catch (error) {
       logger.error(elnino_error_text(error));
     }
 
-    // Measure the pause from kstuff's elfldr download/spawn completion, not
-    // from when the board accepted the queue request.
+    // Measure the pause from hello_world's elfldr download/spawn completion,
+    // not from when the board accepted the queue request.
     logger.info(`Pausing ${ELNINO_PAYLOAD_PAUSE_MS / 1000} seconds before the next payload...`);
     await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);
 
     try {
-      await elnino_request_payload('shadowmountplus.elf');
-      await elnino_wait_for_relay('shadowmountplus.elf');
+      await elnino_request_payload('kstuff.elf');
+      await elnino_wait_for_relay('kstuff.elf');
     } catch (error) {
       logger.error(elnino_error_text(error));
     }

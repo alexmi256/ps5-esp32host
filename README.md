@@ -22,13 +22,16 @@ recorded in the build's `elnino.lock.json` and `payloads.lock.json` and in the
 release tag, which ends with `-elnino-<short-sha>`.
 
 **ElNino payload delivery is automatic (new/experimental):** after the ElNino
-chain succeeds, the repo-owned overlay sender waits 15 seconds for `elfldr` and
-the console to settle, then makes same-origin requests to the board:
-`/send-payloads?file=kstuff.elf`, polls `/relay-status` until that relay is
-`done` or `error` (elfldr download/spawn complete), pauses 10 seconds, then
-requests `/send-payloads?file=shadowmountplus.elf` and polls its status too.
-`hello_world.elf` stays bundled for manual diagnostics but is not sent
-automatically. For each request the board issues elfldr's HTTP loader request
+chain succeeds, the repo-owned overlay sender runs a temporary diagnostic
+sequence: it waits 15 seconds for `elfldr` and the console to settle, then makes
+same-origin requests to the board: `/send-payloads?file=hello_world.elf`, polls
+`/relay-status` until that relay is `done` or `error` (elfldr download/spawn
+complete), pauses 10 seconds, then requests `/send-payloads?file=kstuff.elf`
+(ElKerninoStuff 0.1.1) and polls its status too. `hello_world.elf` lets this
+test build check the relay-completion timing and 10-second pause.
+`shadowmountplus.elf` stays bundled and allowlisted but is not auto-sent in
+this test build; it can still be sent manually with `/send-payloads?file=...`.
+For each request the board issues elfldr's HTTP loader request
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's DHCP IP
 on port 9021. The page no longer performs post-boot console network calls:
 those native syscall/arena calls were removed after they triggered
@@ -112,12 +115,16 @@ press **R2** to send:
 On ElNino firmware (14.00, 14.10, 14.20, 14.22 or 14.23), the console is
 redirected to `/elnino/` and the ElNino chain runs automatically. After
 "Jailbreak complete", the staged overlay sender waits 15 seconds for `elfldr`
-and the console to settle, then fetches `/send-payloads?file=kstuff.elf` from
-the board. The board relays the file to elfldr, and the page polls
-`GET /relay-status?file=kstuff.elf` until the job reports `done` or `error`
-(elfldr download/spawn complete), waits 10 seconds, and only then fetches
-`/send-payloads?file=shadowmountplus.elf` (polling its relay status for
-confirmation with no trailing pause). For each request the board sends elfldr
+and the console to settle, then fetches
+`/send-payloads?file=hello_world.elf` from the board. The board relays the file
+to elfldr, and the page polls `GET /relay-status?file=hello_world.elf` until the
+job reports `done` or `error` (elfldr download/spawn complete), waits 10
+seconds, and only then fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff
+0.1.1) and polls its relay status for confirmation. This temporary diagnostic
+sequence tests relay-completion timing and the 10-second pause;
+`shadowmountplus.elf` remains bundled and allowlisted but is not auto-sent in
+this test build (manual `/send-payloads?file=shadowmountplus.elf` still works).
+For each request the board sends elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021, which downloads the payload from `192.168.4.1` and spawns it. The overlay
 performs no post-boot native syscall or arena calls; that path was removed
@@ -130,8 +137,7 @@ DHCP-assigned station IP. `GET /relay-status` returns JSON with `file`, `state`
 `bytes` and `detail`, and returns 200 with state `idle` before the first job.
 `/send-payloads` returns HTTP 409 when another relay is already running, and
 error responses include their reason in the body, which the overlay logs on
-failure. `hello_world.elf` remains bundled for manual diagnostics and is not
-auto-sent. Payload ELFs under `/payloads/` are served with an explicit
+failure. nanoDNS is not bundled or sent. Payload ELFs under `/payloads/` are served with an explicit
 `Content-Length` from a PSRAM buffer because elfldr's HTTP URI client requires
 `Content-Length` (chunked responses fail silently in elfldr); this is the fix
 after the no-op relay test where the board queued the payload but nothing ran
@@ -162,9 +168,9 @@ releases and pins tag, size and SHA-256 in
 
 | Bundled file | Source |
 | --- | --- |
-| `hello_world.elf` | Committed test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification |
+| `hello_world.elf` | Committed test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification; auto-sent first in the temporary ElNino diagnostic sequence |
 | `kstuff.elf` | [ElKerninoStuff / Fenix46/kstuff-ng-14.23 `v0.1.1`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1) |
-| `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases) |
+| `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases); bundled and allowlisted, not auto-sent in this test build |
 
 nanoDNS is not bundled or served by this build. Upstream `drakmor/nanoDNS` is a
 passive on-console DNS proxy that binds UDP/53 on the console (default
@@ -179,8 +185,10 @@ host.
 
 `payloads/hello_world.elf` (112,784 bytes, SHA-256
 `6a24d47d52cd80c51412e7cbcbb6cbce2754ec609e79558a853f72cc59c520be`) is
-committed directly rather than pinned in `payloads.lock.json`; it remains
-bundled for manual diagnostic payload-loading tests.
+committed directly rather than pinned in `payloads.lock.json`; it is
+auto-sent first in the temporary ElNino diagnostic sequence to test
+relay-completion timing and the 10-second pause, and remains available for
+manual diagnostic payload-loading tests.
 
 The bundled `kstuff.elf` is ElKerninoStuff `v0.1.1` from
 [`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1)
@@ -214,13 +222,15 @@ ElNino site and its exact upstream `elfldr.elf` under `/elnino/`. Automatic
 14.x payload delivery comes from a repo-owned overlay,
 `firmware/esp32s3/elnino-overlay/payload-sender.js`, which `prepare.py` stages
 as `elnino/src/payload-sender.js` and wires into the staged `src/main.js` after
-success; the `elnino/` submodule itself is left untouched. The sender waits
-15 seconds after success for `elfldr` and the console to settle, then fetches
-`/send-payloads?file=kstuff.elf` from the board and polls
-`GET /relay-status?file=kstuff.elf` until the relay reports `done` or `error`
-(elfldr download/spawn complete); only then does it pause 10 seconds and fetch
-`/send-payloads?file=shadowmountplus.elf`, polling that relay status too (with
-no trailing pause). The board relays each file by sending elfldr
+success; the `elnino/` submodule itself is left untouched. The temporary
+diagnostic sequence waits 15 seconds after success for `elfldr` and the console
+to settle, then fetches `/send-payloads?file=hello_world.elf` from the board
+and polls `GET /relay-status?file=hello_world.elf` until the relay reports
+`done` or `error` (elfldr download/spawn complete); only then does it pause 10
+seconds and fetch `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1),
+polling that relay status too. `shadowmountplus.elf` remains bundled and
+allowlisted but is not auto-sent in this test build. The board relays each file
+by sending elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's DHCP IP
 on port 9021; `pipe=0` keeps the spawned payload from inheriting elfldr's
 client connection. Post-boot native syscall/arena code was removed from the
@@ -231,8 +241,7 @@ requesting peer to the last DHCP-assigned station IP, returns HTTP 409 while
 another relay is running, and returns the specific error reason in the 400/500
 response body. `/relay-status` exposes diagnostics for the current job (state,
 connected flag, HTTP status, drained bytes and error detail) and is 200 with
-state `idle` before any job. `hello_world.elf` remains bundled for manual
-diagnostics and is not auto-sent.
+state `idle` before any job.
 
 `prepare.py` stages only the ElNino runtime subset: it omits
 `project-logo.png`, `README.md`, the debug boot duplicates
@@ -259,7 +268,7 @@ published payload set is a no-op unless **force** is checked.
 Both upstream payloads plus the committed exploit files, `hello_world.elf`,
 site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
-70 % of it, and the combined staged set currently uses 7,989,250 bytes (about
+70 % of it, and the combined staged set currently uses 7,989,302 bytes (about
 7.62 MiB: 5.47 MiB of upstream payloads, plus 2.15 MiB of committed site,
 exploit, hello_world and ElNino files; 84.1 % of that 70 % budget), leaving
 roughly 1.44 MiB under the budget before a layout change is needed.
@@ -297,18 +306,22 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new
 4. **Push a PR, publish, and flash.** Push the submodule bump and doc updates on a PR; CI builds and verifies the image and uploads a workflow artifact without publishing. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow**, leaving the payload tag fields empty to resolve the newest payload releases (including ShadowMountPlus prerelease betas, or fill one in to pin/roll back a payload). The resulting release tag includes the new ElNino short SHA. Download the release ZIP or `.bin` and flash it as described in [FLASHING.md](firmware/esp32s3/FLASHING.md).
 
 ElNino 14.x payload delivery is automatic and experimental: the staged overlay
-sender waits 15 seconds after success for `elfldr` and the console to settle,
-fetches `/send-payloads?file=kstuff.elf`, polls `/relay-status` until that
-relay reports `done` or `error`, pauses 10 seconds, then fetches
-`/send-payloads?file=shadowmountplus.elf` and polls its status too (no trailing
-pause). The board sends elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0`
-to the console IP on port 9021. Post-boot native syscall/arena calls were
-removed after CE-108262-9; `/send-payloads` and `/relay-status` are also usable
-manually for diagnostics (`/send-payloads` returns 409 if a relay is busy).
-`hello_world.elf` remains bundled for manual diagnostics and is not auto-sent.
-ShadowMountPlus 1.7beta14a declares support for 14.00–14.42, and the committed
-`hello_world.elf` test payload comes from `ps5-payload-sdk` `samples/hello_world`
-(GPL-3.0). Validate the sender on a real 14.x console.
+sender uses the temporary diagnostic sequence, waiting 15 seconds after success
+for `elfldr` and the console to settle, fetching
+`/send-payloads?file=hello_world.elf`, polling `/relay-status` until that relay
+reports `done` or `error`, pausing 10 seconds, then fetching
+`/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1) and polling its status
+too. `shadowmountplus.elf` remains bundled and allowlisted but is not auto-sent
+in this test build; `/send-payloads?file=shadowmountplus.elf` still works
+manually. `hello_world.elf` tests relay-completion timing and the 10-second
+pause. The board sends elfldr
+`GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
+9021. Post-boot native syscall/arena calls were removed after CE-108262-9;
+`/send-payloads` and `/relay-status` are also usable manually for diagnostics
+(`/send-payloads` returns 409 if a relay is busy). ShadowMountPlus 1.7beta14a
+declares support for 14.00–14.42, and the committed `hello_world.elf` test
+payload comes from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0). Validate
+the sender on a real 14.x console.
 
 ## Troubleshooting and source build
 
