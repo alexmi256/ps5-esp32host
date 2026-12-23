@@ -21,11 +21,12 @@ submodule (`elnino/`, declared in `.gitmodules`). The exact upstream commit is
 recorded in the build's `elnino.lock.json` and `payloads.lock.json` and in the
 release tag, which ends with `-elnino-<short-sha>`.
 
-**14.2x payload delivery is not included in this integration:** ShadowMountPlus
-1.7beta13 declares support for 14.00–14.42, but there is still no ElNino payload
-sender, and kstuff-ng v1.05 and nanoDNS 0.4 still declare support only through
-13.60. ElNino runs its own chain; the Relapse R2 payload flow below does not
-apply to 14.x consoles.
+**14.x payload delivery is not included in this integration:** ShadowMountPlus
+1.7beta13 declares support for 14.00–14.42, and kstuff now carries the
+experimental Fenix46/kstuff-ng-14.23 no-TF 14.xx build (pinned via fork release
+`14.23-no-tf-0c9b149`), but there is still no ElNino payload sender and nanoDNS
+0.4 still declares support only through 13.60. ElNino runs its own chain; the
+Relapse R2 payload flow below does not apply to 14.x consoles.
 
 ## Download and flash
 
@@ -123,13 +124,18 @@ downloads them from their upstream releases and pins tag, size and SHA-256 in
 | Bundled file | Upstream project |
 | --- | --- |
 | `nanodns.elf` | [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS/releases) |
-| `kstuff.elf` | [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng/releases) |
+| `kstuff.elf` | [Fenix46/kstuff-ng-14.23](https://github.com/Fenix46/kstuff-ng-14.23) no-TF 14.xx experimental build (`feat/14.23-no-tf`, commit `0c9b1496`), pinned via [alexmi256/kstuff-ng-14.23 release `14.23-no-tf-0c9b149`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/14.23-no-tf-0c9b149); upstream credit [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases) |
+
+The bundled `kstuff.elf` is currently the custom experimental Fenix46
+`kstuff-ng-14.23` no-TF 14.xx build (`feat/14.23-no-tf`, commit `0c9b1496`),
+pinned through fork release `14.23-no-tf-0c9b149` because upstream publishes no
+release asset. EchoStretch/kstuff-ng remains upstream credit.
 
 The image also serves the ElNino chain from the pinned
 [BreadJS/elnino](https://github.com/BreadJS/elnino) submodule. It provides the
 ElNino site and its exact upstream `elfldr.elf` under `/elnino/`; payload
-delivery for 14.2x is not part of this integration yet.
+delivery for 14.x is not part of this integration yet.
 
 `prepare.py` stages only the ElNino runtime subset: it omits
 `project-logo.png`, `README.md`, the debug boot duplicates
@@ -146,15 +152,15 @@ the newest release of each project (including ShadowMountPlus prerelease
 betas), downloads the ELF or release archive assets, builds the firmware in the
 ESP-IDF 5.4.2 container, verifies the package, and publishes a release whose tag
 names the payload set and the ElNino short commit (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta13-elnino-34bfec1`).
+`esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta13-elnino-34bfec1`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
 All three upstream payloads plus the committed exploit files, site and pruned
 ElNino files must fit the 12.94 MiB read-only SPIFFS partition. Staging refuses
 to build past 70 % of it, and the combined staged set currently uses about
-7.55 MiB (5.51 MiB of payloads, 83 % of that 70 % budget), leaving roughly
-1.5 MiB under the budget before a layout change is needed.
+7.60 MiB (5.57 MiB of payloads, 83.9 % of that 70 % budget), leaving roughly
+1.45 MiB under the budget before a layout change is needed.
 
 ## Updating ElNino (new firmware support)
 
@@ -188,7 +194,7 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new
 
 4. **Push a PR, publish, and flash.** Push the submodule bump and doc updates on a PR; CI builds and verifies the image and uploads a workflow artifact without publishing. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow**, leaving the payload tag fields empty to resolve the newest payload releases (including ShadowMountPlus prerelease betas, or fill one in to pin/roll back a payload). The resulting release tag includes the new ElNino short SHA. Download the release ZIP or `.bin` and flash it as described in [FLASHING.md](firmware/esp32s3/FLASHING.md).
 
-ElNino payload delivery for 14.2x remains separate and out of scope until an ElNino-side sender exists: ShadowMountPlus 1.7beta13 declares support for 14.00–14.42, but there is still no sender for nanoDNS, kstuff or ShadowMountPlus over loopback `:9021`, and kstuff-ng v1.05 and nanoDNS 0.4 still declare support only through 13.60.
+ElNino payload delivery for 14.x remains separate and out of scope until an ElNino-side sender exists: ShadowMountPlus 1.7beta13 declares support for 14.00–14.42, and kstuff now carries the experimental Fenix46/kstuff-ng-14.23 no-TF 14.xx build (pinned via fork release `14.23-no-tf-0c9b149`), but there is still no sender for nanoDNS, kstuff or ShadowMountPlus over loopback `:9021`, and nanoDNS 0.4 still declares support only through 13.60. EchoStretch/kstuff-ng remains upstream credit for kstuff.
 
 ## Troubleshooting and source build
 

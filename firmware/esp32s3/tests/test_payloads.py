@@ -120,7 +120,7 @@ class PayloadsTests(unittest.TestCase):
     def test_summarize_tag_and_sources_include_elnino_short_sha(self):
         entries = [
             {"label": "nanoDNS", "tag": "0.4", "size": 132352},
-            {"label": "kstuff-ng", "tag": "v1.05", "size": 2004280},
+            {"label": "kstuff-ng", "tag": "14.23-no-tf-0c9b149", "size": 2063016},
             {"label": "ShadowMountPlus", "tag": "1.7beta13", "size": 3643120},
         ]
         budget = 13565952
@@ -130,12 +130,12 @@ class PayloadsTests(unittest.TestCase):
         short = self.elnino_commit[:7]
         self.assertEqual(
             tag,
-            "esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta13"
+            "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta13"
             f"-elnino-{short}",
         )
         self.assertEqual(
             sources,
-            "nanoDNS 0.4 + kstuff-ng v1.05 + ShadowMountPlus 1.7beta13"
+            "nanoDNS 0.4 + kstuff-ng 14.23-no-tf-0c9b149 + ShadowMountPlus 1.7beta13"
             f" + ElNino {short}",
         )
         self.assertEqual(total, sum(entry["size"] for entry in entries))
@@ -312,12 +312,12 @@ class PayloadsTests(unittest.TestCase):
             "/repos/drakmor/ShadowMountPlus/releases?per_page=100", None)
 
     def test_resolve_release_uses_latest_stable_for_direct_spec(self):
-        release = {"tag_name": "v1.05", "draft": False, "prerelease": False}
+        release = {"tag_name": "14.23-no-tf-0c9b149", "draft": False, "prerelease": False}
         with mock.patch.object(payloads, "api_json", return_value=release) as api:
             result = payloads.resolve_release(payloads.SPECS[1], "", None)
         self.assertEqual(result, release)
         api.assert_called_once_with(
-            "/repos/EchoStretch/kstuff-ng/releases/latest", None)
+            "/repos/alexmi256/kstuff-ng-14.23/releases/latest", None)
 
     def test_resolve_release_explicit_tag_uses_tag_endpoint(self):
         release = {"tag_name": "1.7beta13", "draft": False, "prerelease": True}
@@ -372,7 +372,7 @@ class PayloadsTests(unittest.TestCase):
                 contextlib.redirect_stdout(stdout):
             code = payloads.main([
                 "--nanodns", "0.4",
-                "--kstuff", "v1.05",
+                "--kstuff", "14.23-no-tf-0c9b149",
                 "--shadowmountplus", "1.7beta13",
                 "--payload-dir", str(payload_dir),
                 "--summary", str(summary),
@@ -382,7 +382,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         lock = json.loads(summary.read_text())
         expected_tag = (
-            "esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta13"
+            "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta13"
             f"-elnino-{self.elnino_commit[:7]}"
         )
         self.assertEqual(lock["elnino_commit"], self.elnino_commit)

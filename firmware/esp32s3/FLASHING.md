@@ -9,10 +9,11 @@ through 13.60** and **ElNino** for **14.00, 14.10, 14.20, 14.22 and 14.23**
 (from [BreadJS/elnino](https://github.com/BreadJS/elnino) by BreadJS, Ascend
 and GK1899, pinned as a git submodule). The homepage routes any **14.x** console
 automatically to `/elnino/`. Other 14.x versions land on ElNino's unsupported
-page. 14.2x payload delivery is not included in this integration: no ElNino
-payload sender exists yet, and while ShadowMountPlus 1.7beta13 declares support
-for 14.00–14.42, kstuff-ng v1.05 and nanoDNS 0.4 still declare support only
-through 13.60.
+page. 14.x payload delivery is not included in this integration: no ElNino
+payload sender exists yet. ShadowMountPlus 1.7beta13 declares support for
+14.00–14.42, and kstuff now carries the experimental Fenix46/kstuff-ng-14.23
+no-TF 14.xx build (pinned via fork release `14.23-no-tf-0c9b149`), but nanoDNS
+0.4 still declares support only through 13.60.
 
 ## Program from Windows
 
@@ -94,8 +95,12 @@ git submodule update --init --recursive
 
 The image bundles `elfldr-ps5-1360.elf`, `kexp_2026_05_25.bin`,
 `nanodns.elf`, `shadowmountplus.elf`, `kstuff.elf`, and the ElNino site with
-its exact upstream `elnino/elfldr.elf`. `tools/prepare.py` stages only the
-runtime ElNino subset into `site/elnino/`: it strips the logo line from
+its exact upstream `elnino/elfldr.elf`. The bundled `kstuff.elf` is the custom
+experimental Fenix46/kstuff-ng-14.23 no-TF 14.xx build (`feat/14.23-no-tf`,
+commit `0c9b1496`, not an EchoStretch release), pinned via the
+`alexmi256/kstuff-ng-14.23` fork release `14.23-no-tf-0c9b149`;
+EchoStretch/kstuff-ng remains upstream credit. `tools/prepare.py` stages only
+the runtime ElNino subset into `site/elnino/`: it strips the logo line from
 `elnino/index.html` and omits `project-logo.png`, `README.md`, the debug boot
 duplicates (`src/native/boot.js`, `src/native/boot.original.js`) and PoC payload
 (`src/poc/payload.js`). The staged set must stay under 70 % of the SPIFFS
@@ -115,7 +120,9 @@ validate with `bash tools/check.sh` and
 via the **Build ESP32-S3 firmware** workflow and flash the new release. The full
 step-by-step procedure is under "Updating ElNino (new firmware support)" in the
 root [README.md](../../README.md) and
-[firmware/esp32s3/README.md](README.md). 14.2x payload delivery remains
+[firmware/esp32s3/README.md](README.md). 14.x payload delivery remains
 separate and out of scope until a sender exists: ShadowMountPlus 1.7beta13
-declares support for 14.00–14.42, but kstuff-ng v1.05 and nanoDNS 0.4 still
-declare support only through 13.60.
+declares support for 14.00–14.42, and kstuff now carries the experimental
+Fenix46/kstuff-ng-14.23 no-TF 14.xx build (pinned via fork release
+`14.23-no-tf-0c9b149`), but nanoDNS 0.4 still declares support only through
+13.60.

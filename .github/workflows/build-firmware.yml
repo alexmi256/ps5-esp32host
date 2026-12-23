@@ -4,8 +4,9 @@ name: Build ESP32-S3 firmware
 # the Actions tab whenever one of the bundled PS5 payloads ships a new release.
 # Leave the tag inputs empty to take each project's newest release; fill one in
 # to pin/roll back a single payload. ShadowMountPlus resolves its newest release
-# including prerelease/beta releases; nanoDNS and kstuff-ng resolve their newest
-# stable release.
+# including prerelease/beta releases; nanoDNS resolves its newest stable release.
+# kstuff resolves the newest release of the custom alexmi256/kstuff-ng-14.23
+# fork (Fenix46 feat/14.23-no-tf no-TF 14.xx build).
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +15,7 @@ on:
         type: string
         default: ""
       kstuff:
-        description: "EchoStretch/kstuff-ng release tag (empty = newest stable release)"
+        description: "alexmi256/kstuff-ng-14.23 fork release tag (custom Fenix46 no-TF 14.23; empty = newest stable release)"
         type: string
         default: ""
       shadowmountplus:
