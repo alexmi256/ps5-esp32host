@@ -21,8 +21,8 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
 REPO = PROJECT.parents[1]
-PAYLOADS = ["elfldr-ps5-1360.elf", "kexp_2026_05_25.bin", "nanodns.elf",
-            "shadowmountplus.elf", "kstuff.elf"]
+PAYLOADS = ["elfldr-ps5-1360.elf", "kexp_2026_05_25.bin", "hello_world.elf",
+            "nanodns.elf", "shadowmountplus.elf", "kstuff.elf"]
 # Payloads fetched from upstream releases and pinned by payloads.lock.json.
 UPSTREAM = ("nanodns.elf", "shadowmountplus.elf", "kstuff.elf")
 SITE_BUDGET_FRACTION = 0.70

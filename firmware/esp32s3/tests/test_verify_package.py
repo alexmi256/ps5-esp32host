@@ -32,6 +32,9 @@ class VerifyPackageTests(unittest.TestCase):
         }
         self.elnino_files["src/main.js"] = b"fixture main"
         self.payloads = {"nanodns.elf": b"\x7fELF fixture payload"}
+        self.committed_payloads = {
+            "hello_world.elf": b"\x7fELF fixture hello world ioctl",
+        }
         self.elnino_commit = "a" * 40
         self.rebuild()
 
@@ -64,6 +67,12 @@ class VerifyPackageTests(unittest.TestCase):
             digest = self._sha(data)
             manifest.append({"path": path, "bytes": len(data), "sha256": digest})
             payload_lock_entries.append({"file": name, "sha256": digest})
+
+        for name, data in self.committed_payloads.items():
+            path = "payloads/" + name
+            self._write(self.site / path, data)
+            manifest.append({"path": path, "bytes": len(data),
+                             "sha256": self._sha(data)})
 
         image = self.dist / verify_package.IMAGE_NAME
         (self.dist / "SHA256SUMS").write_text(

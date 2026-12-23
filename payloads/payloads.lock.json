@@ -42,9 +42,9 @@
       "archive_sha256": "14091b0d8b5cf50b25fe150f6f2735636f769dd9d2513408829121692fa9a14c"
     }
   ],
-  "generated_at": "2026-12-23T14:30:37Z",
+  "generated_at": "2026-12-23T18:58:22Z",
   "site_partition_bytes": 13565952,
-  "static_bytes": 2133290,
+  "static_bytes": 2252997,
   "payload_bytes": 5838488,
   "elnino_commit": "34bfec132ba5f9b212c2be34befdbd00964e2428",
   "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta13-elnino-34bfec1"

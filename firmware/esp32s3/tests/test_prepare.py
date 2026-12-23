@@ -35,6 +35,7 @@ class PrepareTests(unittest.TestCase):
         payloads = {
             "elfldr-ps5-1360.elf": b"\x7fELF fixture ps5 elfldr",
             "kexp_2026_05_25.bin": b"fixture kexp",
+            "hello_world.elf": b"\x7fELF fixture hello world",
             "nanodns.elf": b"\x7fELF fixture nanodns",
             "shadowmountplus.elf": b"\x7fELF fixture shadowmountplus",
             "kstuff.elf": b"\x7fELF fixture kstuff",
@@ -116,6 +117,7 @@ class PrepareTests(unittest.TestCase):
             "offsets/1.00.js",
             "payloads/elfldr-ps5-1360.elf",
             "payloads/kexp_2026_05_25.bin",
+            "payloads/hello_world.elf",
             "payloads/nanodns.elf",
             "payloads/shadowmountplus.elf",
             "payloads/kstuff.elf",
@@ -232,14 +234,23 @@ class PrepareTests(unittest.TestCase):
         self.assertIn("ELNINO_PAYLOAD_CHUNK_SIZE = 16 * 1024;", overlay)
         self.assertIn("ELNINO_CONNECT_ATTEMPTS = 120;", overlay)
         self.assertIn("ELNINO_CONNECT_DELAY_MS = 250;", overlay)
+        self.assertIn("ELNINO_INITIAL_DELAY_MS = 10000;", overlay)
         self.assertIn("ELNINO_PAYLOAD_PAUSE_MS = 10000;", overlay)
+        self.assertIn("async function elnino_connect_elfldr(name)", overlay)
+        self.assertIn("const fd = await elnino_connect_elfldr(name);", overlay)
+        self.assertNotIn("elnino_wait_for_elfldr", overlay)
         body = overlay[overlay.index("async function elnino_send_payloads()"):]
-        kstuff = body.index("await elnino_send_payload('kstuff.elf');")
+        initial = body.index("await elnino_sleep(ELNINO_INITIAL_DELAY_MS);")
+        hello = body.index("await elnino_send_payload('hello_world.elf');")
         pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
         shadow = body.index("await elnino_send_payload('shadowmountplus.elf');")
-        self.assertLess(kstuff, pause)
+        self.assertLess(initial, hello)
+        self.assertLess(hello, pause)
         self.assertLess(pause, shadow)
+        self.assertEqual(overlay.count("await elnino_send_payload('"), 2)
+        self.assertNotIn("await elnino_send_payload('kstuff.elf');", overlay)
         self.assertNotIn("await elnino_send_payload('nanodns.elf');", overlay)
+        self.assertIn("kstuff is skipped for now", overlay)
         self.assertIn("nanoDNS is skipped for now", overlay)
 
 

@@ -9,14 +9,17 @@ through 13.60** and **ElNino** for **14.00, 14.10, 14.20, 14.22 and 14.23**
 (from [BreadJS/elnino](https://github.com/BreadJS/elnino) by BreadJS, Ascend
 and GK1899, pinned as a git submodule). The homepage routes any **14.x** console
 automatically to `/elnino/`. Other 14.x versions land on ElNino's unsupported
-page. On ElNino, 14.x payload delivery is automatic (new/experimental): after
-the chain succeeds, a repo-owned overlay sender waits for `elfldr` on
-`127.0.0.1:9021`, sends `kstuff.elf`, pauses 10 seconds, then sends
-`shadowmountplus.elf`; `nanodns.elf` is skipped for now because nanoDNS 0.4
+page. On ElNino, 14.x payload delivery is automatic (new/experimental
+diagnostic 14.20 build): after the chain succeeds, a repo-owned overlay sender
+waits 10 seconds for `elfldr` and the console to settle, then streams
+`hello_world.elf` to `127.0.0.1:9021`, pauses 10 seconds, and streams
+`shadowmountplus.elf`. `kstuff.elf` is skipped for now because the pinned
+Fenix46/kstuff-ng-14.23 fork's FPKG profile table covers 14.00, 14.10 and 14.23
+only (no 14.20 profile), and `nanodns.elf` is skipped because nanoDNS 0.4
 declares support only through 13.60. ShadowMountPlus 1.7beta13 declares support
-for 14.00–14.42, and kstuff carries the experimental Fenix46/kstuff-ng-14.23
-no-TF 14.xx build (pinned via fork release `14.23-no-tf-0c9b149`). Needs a
-real-console run.
+for 14.00–14.42. The committed `hello_world.elf` test payload is built from
+`ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a `Hello, world!`
+system notification. Needs a real-console run.
 
 ## Program from Windows
 
@@ -68,9 +71,11 @@ The board serves HTTPS on 443, HTTP on 80, and redirects guide document paths to
 the homepage. On Relapse (7.00–13.60), R2 sends **nanoDNS → Shadow Mount Plus →
 kstuff**. On ElNino (14.00, 14.10, 14.20, 14.22 or 14.23), the console
 redirects to `/elnino/` and the chain runs automatically. After "Jailbreak
-complete", the staged overlay sender waits for `elfldr` and automatically
-sends **kstuff → ShadowMountPlus** with a 10-second pause; nanoDNS is skipped
-for now. This sender is new/experimental and needs a real-console run.
+complete", the staged overlay sender waits 10 seconds for `elfldr` and the
+console to settle, then automatically sends **hello_world → ShadowMountPlus**
+with a 10-second pause; kstuff and nanoDNS are skipped for now (kstuff's fork
+has no 14.20 profile; nanoDNS supports only through 13.60). This sender is a
+diagnostic build for 14.20, is new/experimental and needs a real-console run.
 
 A computer on the same board Wi-Fi can check `http://192.168.4.1/status`.
 `nslookup manuals.playstation.net 192.168.4.1` should return 192.168.4.1.
@@ -99,12 +104,16 @@ git submodule update --init --recursive
 ```
 
 The image bundles `elfldr-ps5-1360.elf`, `kexp_2026_05_25.bin`,
+`hello_world.elf` (committed test payload built from `ps5-payload-sdk`
+`samples/hello_world`, GPL-3.0; sends a `Hello, world!` notification),
 `nanodns.elf`, `shadowmountplus.elf`, `kstuff.elf`, and the ElNino site with
 its exact upstream `elnino/elfldr.elf`. The bundled `kstuff.elf` is the custom
 experimental Fenix46/kstuff-ng-14.23 no-TF 14.xx build (`feat/14.23-no-tf`,
 commit `0c9b1496`, not an EchoStretch release), pinned via the
 `alexmi256/kstuff-ng-14.23` fork release `14.23-no-tf-0c9b149`;
-EchoStretch/kstuff-ng remains upstream credit. `tools/prepare.py` stages only
+EchoStretch/kstuff-ng remains upstream credit. Its FPKG profile table covers
+14.00, 14.10 and 14.23 only, with no 14.20 profile, so it is skipped by the
+current diagnostic 14.20 sender. `tools/prepare.py` stages only
 the runtime ElNino subset into `site/elnino/`: it strips the logo line from
 `elnino/index.html`, omits `project-logo.png`, `README.md`, the debug boot
 duplicates (`src/native/boot.js`, `src/native/boot.original.js`) and PoC payload
@@ -129,10 +138,12 @@ via the **Build ESP32-S3 firmware** workflow and flash the new release. The full
 step-by-step procedure is under "Updating ElNino (new firmware support)" in the
 root [README.md](../../README.md) and
 [firmware/esp32s3/README.md](README.md). ElNino 14.x payload delivery is
-automatic and experimental: the staged overlay sender sends `kstuff.elf`, pauses
-10 seconds, then sends `shadowmountplus.elf` to `elfldr` on loopback `:9021`;
-`nanodns.elf` is skipped for now because nanoDNS 0.4 declares support only
+automatic and experimental (diagnostic 14.20 build): the staged overlay sender
+waits 10 seconds after success for `elfldr` and the console to settle, sends
+`hello_world.elf`, pauses 10 seconds, then sends `shadowmountplus.elf` to
+`elfldr` on loopback `:9021`; kstuff is skipped for now because the pinned
+Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (only 14.00, 14.10 and
+14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 declares support only
 through 13.60. ShadowMountPlus 1.7beta13 declares support for 14.00–14.42, and
-kstuff carries the experimental Fenix46/kstuff-ng-14.23 no-TF 14.xx build
-(pinned via fork release `14.23-no-tf-0c9b149`). Validate on a real 14.x
-console.
+the committed `hello_world.elf` test payload is built from `ps5-payload-sdk`
+`samples/hello_world` (GPL-3.0). Validate on a real 14.x console.

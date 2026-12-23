@@ -21,15 +21,20 @@ submodule (`elnino/`, declared in `.gitmodules`). The exact upstream commit is
 recorded in the build's `elnino.lock.json` and `payloads.lock.json` and in the
 release tag, which ends with `-elnino-<short-sha>`.
 
-**ElNino payload delivery is automatic (new/experimental):** after the ElNino
-chain succeeds and `elfldr` is listening on `127.0.0.1:9021`, the repo-owned
-overlay sender streams `kstuff.elf`, pauses 10 seconds, then streams
-`shadowmountplus.elf`. `nanodns.elf` is skipped for now because nanoDNS 0.4
-declares support only through 13.60. ShadowMountPlus 1.7beta13 declares support
-for 14.00–14.42, and kstuff carries the experimental Fenix46/kstuff-ng-14.23
-no-TF 14.xx build (pinned via fork release `14.23-no-tf-0c9b149`). The sender is
-new and still needs validation on a real 14.x console. ElNino runs its own
-chain; the Relapse R2 payload flow below does not apply to 14.x consoles.
+**ElNino payload delivery is automatic (new/experimental, diagnostic 14.20
+build):** after the ElNino chain succeeds, the repo-owned overlay sender waits
+10 seconds for `elfldr` and the console to settle, then streams
+`hello_world.elf` to `elfldr` on `127.0.0.1:9021`, pauses 10 seconds, and
+streams `shadowmountplus.elf`. `kstuff.elf` is currently skipped because the
+pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table only covers 14.00,
+14.10 and 14.23 (no 14.20 profile), and loading it on 14.20 triggered
+CE-108262-9 / low-memory system errors; `nanodns.elf` is skipped because
+nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.7beta13
+declares support for 14.00–14.42. The sender is new and still needs validation
+on a real 14.x console. The committed `hello_world.elf` test payload is built
+from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a
+`Hello, world!` system notification. ElNino runs its own chain; the Relapse R2
+payload flow below does not apply to 14.x consoles.
 
 ## Download and flash
 
@@ -101,14 +106,17 @@ press **R2** to send:
 
 On ElNino firmware (14.00, 14.10, 14.20, 14.22 or 14.23), the console is
 redirected to `/elnino/` and the ElNino chain runs automatically. After
-"Jailbreak complete", the staged overlay sender waits for `elfldr` on loopback
-`127.0.0.1:9021` and automatically sends `kstuff.elf`, pauses 10 seconds, then
-sends `shadowmountplus.elf`; `nanodns.elf` is skipped for now (nanoDNS 0.4 only
-declares support through 13.60). This automatic sender is new and experimental
-and needs a real-console run. The firmware ranges describe exploit support;
-individual payload compatibility and exploit stability can vary. Hosting the
-page does not guarantee a successful exploit run. Reload or reboot the console
-if the exploit stalls or crashes.
+"Jailbreak complete", the staged overlay sender waits 10 seconds for `elfldr`
+and the console to settle, then connects to loopback `127.0.0.1:9021` and
+automatically sends `hello_world.elf`, pauses 10 seconds, then sends
+`shadowmountplus.elf`. `kstuff.elf` is skipped for now because the pinned
+Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (its table covers 14.00,
+14.10 and 14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 only
+declares support through 13.60. This automatic sender is a diagnostic build for
+14.20, is new and experimental, and needs a real-console run. The firmware
+ranges describe exploit support; individual payload compatibility and exploit
+stability can vary. Hosting the page does not guarantee a successful exploit
+run. Reload or reboot the console if the exploit stalls or crashes.
 
 ## What runs on the board
 
@@ -124,20 +132,29 @@ into the image, so a new payload version means a new release and a reflash.
 
 ## Bundled PS5 payloads
 
-The console-side payloads are not vendored by hand: `firmware/esp32s3/tools/payloads.py`
-downloads them from their upstream releases and pins tag, size and SHA-256 in
+The upstream console-side payloads are not vendored by hand:
+`firmware/esp32s3/tools/payloads.py` downloads them from their upstream
+releases and pins tag, size and SHA-256 in
 [`payloads/payloads.lock.json`](payloads/payloads.lock.json).
 
-| Bundled file | Upstream project |
+| Bundled file | Source |
 | --- | --- |
+| `hello_world.elf` | Committed test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification |
 | `nanodns.elf` | [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS/releases) |
 | `kstuff.elf` | [Fenix46/kstuff-ng-14.23](https://github.com/Fenix46/kstuff-ng-14.23) no-TF 14.xx experimental build (`feat/14.23-no-tf`, commit `0c9b1496`), pinned via [alexmi256/kstuff-ng-14.23 release `14.23-no-tf-0c9b149`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/14.23-no-tf-0c9b149); upstream credit [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases) |
 
+`payloads/hello_world.elf` (112,784 bytes, SHA-256
+`6a24d47d52cd80c51412e7cbcbb6cbce2754ec609e79558a853f72cc59c520be`) is
+committed directly rather than pinned in `payloads.lock.json`; it is used to
+verify the diagnostic payload-loading path before upstream payloads are sent.
+
 The bundled `kstuff.elf` is currently the custom experimental Fenix46
 `kstuff-ng-14.23` no-TF 14.xx build (`feat/14.23-no-tf`, commit `0c9b1496`),
 pinned through fork release `14.23-no-tf-0c9b149` because upstream publishes no
-release asset. EchoStretch/kstuff-ng remains upstream credit.
+release asset. Its FPKG profile table covers 14.00, 14.10 and 14.23 only, so it
+has no 14.20 profile and is not sent by the current diagnostic sequence.
+EchoStretch/kstuff-ng remains upstream credit.
 
 The image also serves the ElNino chain from the pinned
 [BreadJS/elnino](https://github.com/BreadJS/elnino) submodule. It provides the
@@ -145,9 +162,11 @@ ElNino site and its exact upstream `elfldr.elf` under `/elnino/`. Automatic
 14.x payload delivery comes from a repo-owned overlay,
 `firmware/esp32s3/elnino-overlay/payload-sender.js`, which `prepare.py` stages
 as `elnino/src/payload-sender.js` and wires into the staged `src/main.js` after
-success; the `elnino/` submodule itself is left untouched. The sender streams
-`kstuff.elf` then `shadowmountplus.elf` (10-second pause) over loopback `:9021`
-and skips `nanodns.elf` for now.
+success; the `elnino/` submodule itself is left untouched. The sender waits
+10 seconds after success for `elfldr` and the console to settle, then streams
+`hello_world.elf`, pauses 10 seconds, and streams `shadowmountplus.elf` over
+loopback `:9021`; it skips `kstuff.elf` (no 14.20 profile in the pinned fork)
+and `nanodns.elf` (nanoDNS 0.4 supports only through 13.60) for now.
 
 `prepare.py` stages only the ElNino runtime subset: it omits
 `project-logo.png`, `README.md`, the debug boot duplicates
@@ -171,12 +190,13 @@ names the payload set and the ElNino short commit (for example
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
-All three upstream payloads plus the committed exploit files, site and pruned
-ElNino files (including the staged payload-sender overlay) must fit the
-12.94 MiB read-only SPIFFS partition. Staging refuses to build past 70 % of it,
-and the combined staged set currently uses about 7.61 MiB (5.57 MiB of upstream
-payloads, 84.0 % of that 70 % budget), leaving roughly 1.45 MiB under the
-budget before a layout change is needed.
+All three upstream payloads plus the committed exploit files, `hello_world.elf`,
+site and pruned ElNino files (including the staged payload-sender overlay) must
+fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
+70 % of it, and the combined staged set currently uses 8,091,485 bytes (about
+7.72 MiB: 5.57 MiB of upstream payloads, plus 2.15 MiB of committed site,
+exploit, hello_world and ElNino files; 85.2 % of that 70 % budget), leaving
+roughly 1.34 MiB under the budget before a layout change is needed.
 
 ## Updating ElNino (new firmware support)
 
@@ -210,7 +230,16 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new
 
 4. **Push a PR, publish, and flash.** Push the submodule bump and doc updates on a PR; CI builds and verifies the image and uploads a workflow artifact without publishing. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow**, leaving the payload tag fields empty to resolve the newest payload releases (including ShadowMountPlus prerelease betas, or fill one in to pin/roll back a payload). The resulting release tag includes the new ElNino short SHA. Download the release ZIP or `.bin` and flash it as described in [FLASHING.md](firmware/esp32s3/FLASHING.md).
 
-ElNino 14.x payload delivery is automatic and experimental: the staged overlay sender waits for `elfldr` on loopback `:9021`, sends `kstuff.elf`, pauses 10 seconds, then sends `shadowmountplus.elf`; `nanodns.elf` is skipped for now because nanoDNS 0.4 still declares support only through 13.60. ShadowMountPlus 1.7beta13 declares support for 14.00–14.42, and kstuff carries the experimental Fenix46/kstuff-ng-14.23 no-TF 14.xx build (pinned via fork release `14.23-no-tf-0c9b149`; EchoStretch/kstuff-ng remains upstream credit). Validate the sender on a real 14.x console before treating it as stable.
+ElNino 14.x payload delivery is automatic and experimental: the staged overlay
+sender waits 10 seconds after success for `elfldr` and the console to settle,
+sends `hello_world.elf`, pauses 10 seconds, then sends `shadowmountplus.elf`
+over loopback `:9021`. `kstuff.elf` is skipped for now because the pinned
+Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (only 14.00, 14.10 and
+14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 still declares support
+only through 13.60. ShadowMountPlus 1.7beta13 declares support for 14.00–14.42,
+and the committed `hello_world.elf` test payload comes from `ps5-payload-sdk`
+`samples/hello_world` (GPL-3.0). Validate the sender on a real 14.x console
+before treating it as stable.
 
 ## Troubleshooting and source build
 

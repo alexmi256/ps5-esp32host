@@ -45,6 +45,7 @@ class PayloadsTests(unittest.TestCase):
         self.committed_payloads = {
             "elfldr-ps5-1360.elf": b"\x7fELF fixture ps5 elfldr",
             "kexp_2026_05_25.bin": b"fixture kexp",
+            "hello_world.elf": b"\x7fELF fixture hello world",
         }
         self.upstream_payloads = {
             "nanodns.elf": b"\x7fELF fixture nanodns",
@@ -128,6 +129,15 @@ class PayloadsTests(unittest.TestCase):
                          "elnino/src/native/boot.original.js",
                          "elnino/src/poc/payload.js"):
             self.assertNotIn(excluded, included)
+
+    def test_committed_hello_world_payload_is_static_not_upstream(self):
+        self.assertIn("hello_world.elf", payloads.prepare.PAYLOADS)
+        self.assertNotIn("hello_world.elf", payloads.prepare.UPSTREAM)
+        self.assertGreater(len(self.committed_payloads["hello_world.elf"]), 0)
+        self.assertIn("payloads/hello_world.elf", {
+            path.relative_to(self.repo).as_posix()
+            for path in payloads.prepare.source_paths(self.repo)
+        })
 
     def test_summarize_tag_and_sources_include_elnino_short_sha(self):
         entries = [
