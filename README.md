@@ -155,9 +155,9 @@ and skips `nanodns.elf` for now.
 `src/poc/payload.js`, strips the logo line from `index.html`, and patches only
 the staged `src/main.js` to load and call the overlay sender. It records the
 submodule commit, hashes of all staged ElNino files, and the explicit
-`overlay_files` list in `elnino.lock.json` (also present in
-`build-manifest.json`), and `payloads.py` writes the same `elnino_commit` into
-`payloads.lock.json`. Both lock files are packaged with each release. The
+`overlay_files` list in `elnino.lock.json`; the overlay file itself is also
+listed with its hash in `build-manifest.json`, and `payloads.py` writes the
+same `elnino_commit` into `payloads.lock.json`. Both lock files are packaged with each release. The
 release tag now ends in `-elnino-<short-sha>` so the ElNino revision is part of
 the release identity.
 

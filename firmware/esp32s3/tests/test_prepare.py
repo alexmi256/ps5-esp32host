@@ -211,11 +211,36 @@ class PrepareTests(unittest.TestCase):
             prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
         self.assertFalse((self.project / "site").exists())
 
+    def test_missing_main_js_success_anchor_raises_clear_error(self):
+        changed = self.elnino_files["src/main.js"].replace(
+            b"  logger.info(`pid = ${result.verdict}`);\r\n", b"")
+        self._write(self.elnino / "src" / "main.js", changed)
+        with self.assertRaisesRegex(
+                SystemExit, r"elnino/src/main\.js.*upstream layout changed"):
+            prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
+        self.assertFalse((self.project / "site").exists())
+
     def test_missing_overlay_source_raises_clear_error(self):
         (self.project / "elnino-overlay" / "payload-sender.js").unlink()
         with self.assertRaisesRegex(SystemExit, "Missing or symlinked source"):
             prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
         self.assertFalse((self.project / "site").exists())
+
+    def test_repository_overlay_sends_expected_sequence(self):
+        overlay = (PROJECT / "elnino-overlay" / "payload-sender.js").read_text(
+            encoding="utf-8")
+        self.assertIn("ELNINO_PAYLOAD_CHUNK_SIZE = 16 * 1024;", overlay)
+        self.assertIn("ELNINO_CONNECT_ATTEMPTS = 120;", overlay)
+        self.assertIn("ELNINO_CONNECT_DELAY_MS = 250;", overlay)
+        self.assertIn("ELNINO_PAYLOAD_PAUSE_MS = 10000;", overlay)
+        body = overlay[overlay.index("async function elnino_send_payloads()"):]
+        kstuff = body.index("await elnino_send_payload('kstuff.elf');")
+        pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
+        shadow = body.index("await elnino_send_payload('shadowmountplus.elf');")
+        self.assertLess(kstuff, pause)
+        self.assertLess(pause, shadow)
+        self.assertNotIn("await elnino_send_payload('nanodns.elf');", overlay)
+        self.assertIn("nanoDNS is skipped for now", overlay)
 
 
 if __name__ == "__main__":
