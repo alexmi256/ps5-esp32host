@@ -94,42 +94,83 @@ def api_json(path: str, token: str | None) -> dict:
         raise SystemExit(f"GitHub API {error.code} for {path}: {body}")
 
 
-def resolve_release(spec: Spec, tag: str, token: str | None) -> dict:
-    """Return release metadata for ``tag``, or the newest allowed release."""
-    if tag and tag.lower() not in ("", "latest"):
-        release = api_json(f"/repos/{spec.repo}/releases/tags/{urllib.parse.quote(tag)}",
-                           token)
-    elif spec.allow_prerelease:
-        releases = api_json(f"/repos/{spec.repo}/releases?per_page=100", token)
-        candidates = [entry for entry in releases if not entry.get("draft")]
-        if not candidates:
-            raise SystemExit(f"{spec.repo} publishes no releases")
-        release = max(candidates,
-                      key=lambda entry: entry.get("published_at") or "")
-    else:
-        release = api_json(f"/repos/{spec.repo}/releases/latest", token)
-    if release.get("draft"):
-        raise SystemExit(f"{spec.repo} {release['tag_name']} is a draft release")
-    return release
+def _matching_assets(spec: Spec, release: dict) -> list[dict]:
+    assets = release.get("assets") or []
+    wanted = spec.asset.format(tag=release["tag_name"]).lower()
+    if spec.archive_member:
+        return [asset for asset in assets if asset["name"].lower().endswith(".zip")]
+    exact = [asset for asset in assets if asset["name"].lower() == wanted]
+    if not exact:
+        exact = [asset for asset in assets if asset["name"].lower().endswith(wanted)]
+    return exact
+
+
+def find_asset(spec: Spec, release: dict) -> tuple[dict | None, str | None]:
+    """Return the unique asset for ``release``, or ``(None, reason)``."""
+    assets = release.get("assets") or []
+    if not assets:
+        return None, "publishes no assets"
+    matches = _matching_assets(spec, release)
+    if not matches:
+        wanted = spec.asset.format(tag=release["tag_name"])
+        listing = ", ".join(asset["name"] for asset in assets)
+        return None, f"has no matching asset for {wanted} (assets: {listing})"
+    if len(matches) != 1:
+        listing = ", ".join(asset["name"] for asset in matches)
+        return None, f"has multiple matching assets ({listing})"
+    return matches[0], None
 
 
 def pick_asset(spec: Spec, release: dict) -> dict:
     assets = release.get("assets") or []
     if not assets:
         raise SystemExit(f"{spec.repo} {release['tag_name']} publishes no assets")
-    wanted = spec.asset.format(tag=release["tag_name"]).lower()
-    if spec.archive_member:
-        exact = [asset for asset in assets
-                 if asset["name"].lower().endswith(".zip")]
-    else:
-        exact = [asset for asset in assets if asset["name"].lower() == wanted]
-        if not exact:
-            exact = [asset for asset in assets if asset["name"].lower().endswith(wanted)]
+    exact = _matching_assets(spec, release)
     if len(exact) != 1:
         listing = ", ".join(a["name"] for a in assets)
         raise SystemExit(f"Cannot pick {spec.asset} from {spec.repo} "
                          f"{release['tag_name']} (assets: {listing})")
     return exact[0]
+
+
+def select_release(spec: Spec, releases: list[dict]) -> tuple[dict, dict]:
+    """Pick the newest allowed release that ships a usable asset."""
+    candidates = [entry for entry in releases
+                  if not entry.get("draft")
+                  and (spec.allow_prerelease or not entry.get("prerelease"))]
+    candidates.sort(key=lambda entry: entry.get("published_at") or "", reverse=True)
+    if not candidates:
+        raise SystemExit(f"{spec.repo} publishes no usable releases")
+    skipped = []
+    for release in candidates:
+        asset, reason = find_asset(spec, release)
+        if asset is not None:
+            if skipped:
+                print(f"{spec.label}: selected usable release {release['tag_name']} "
+                      f"after skipping {len(skipped)} unusable release(s)",
+                      flush=True)
+            return release, asset
+        message = (f"{spec.label}: skipping {spec.repo} {release.get('tag_name')}: "
+                   f"{reason}")
+        print(message, flush=True)
+        skipped.append(message)
+    raise SystemExit(f"{spec.repo} has no release with a usable asset: "
+                     + "; ".join(skipped))
+
+
+def resolve_release(spec: Spec, tag: str, token: str | None,
+                    releases: list[dict] | None = None) -> dict:
+    """Return release metadata for ``tag``, or the newest usable release."""
+    if tag and tag.lower() not in ("", "latest"):
+        release = api_json(f"/repos/{spec.repo}/releases/tags/{urllib.parse.quote(tag)}",
+                           token)
+        if release.get("draft"):
+            raise SystemExit(f"{spec.repo} {release['tag_name']} is a draft release")
+        return release
+    if releases is None:
+        releases = api_json(f"/repos/{spec.repo}/releases?per_page=100", token)
+    release, _ = select_release(spec, releases)
+    return release
 
 
 def download(url: str, token: str | None) -> bytes:

@@ -183,9 +183,9 @@ so the same set is never published twice unless **force** is checked. Pushes to
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse
-to exceed 70 % of it; the current combined staged set uses 8,087,321 bytes
-(about 7.71 MiB: 5.57 MiB of upstream payloads plus 2.15 MiB of committed
-site, exploit, hello_world and ElNino files; 85.2 % of that 70 % budget).
+to exceed 70 % of it; the current combined staged set uses 8,109,561 bytes
+(about 7.73 MiB: 5.59 MiB of upstream payloads plus 2.14 MiB of committed
+site, exploit, hello_world and ElNino files; 85.4 % of that 70 % budget).
 Moving past that limit means shrinking a payload, dropping one, or changing
 `partitions.csv` and the app partition size together.
 

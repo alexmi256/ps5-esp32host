@@ -210,10 +210,10 @@ published payload set is a no-op unless **force** is checked.
 All three upstream payloads plus the committed exploit files, `hello_world.elf`,
 site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
-70 % of it, and the combined staged set currently uses 8,087,321 bytes (about
-7.71 MiB: 5.57 MiB of upstream payloads, plus 2.15 MiB of committed site,
-exploit, hello_world and ElNino files; 85.2 % of that 70 % budget), leaving
-roughly 1.34 MiB under the budget before a layout change is needed.
+70 % of it, and the combined staged set currently uses 8,109,561 bytes (about
+7.73 MiB: 5.59 MiB of upstream payloads, plus 2.14 MiB of committed site,
+exploit, hello_world and ElNino files; 85.4 % of that 70 % budget), leaving
+roughly 1.32 MiB under the budget before a layout change is needed.
 
 ## Updating ElNino (new firmware support)
 
