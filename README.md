@@ -36,7 +36,7 @@ CE-108262-9. The bundled `kstuff.elf` is ElKerninoStuff
 FPKG profile table covers 14.00, 14.10 and 14.23 only (no 14.20 profile), so
 14.20 behavior remains experimental; loading an earlier build on 14.20
 triggered CE-108262-9 / low-memory errors, and ShadowMountPlus may wait if
-kstuff does not start. ShadowMountPlus 1.7beta14 declares support for
+kstuff does not start. ShadowMountPlus 1.7beta14a declares support for
 14.00–14.42. The sender is new and still needs validation on a real 14.x
 console. The committed `hello_world.elf` test payload is built from
 `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a `Hello, world!`
@@ -224,15 +224,15 @@ the newest release of each project (including ShadowMountPlus prerelease
 betas), downloads the ELF or release archive assets, builds the firmware in the
 ESP-IDF 5.4.2 container, verifies the package, and publishes a release whose tag
 names the payload set and the ElNino short commit (for example
-`esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14-elnino-34bfec1`).
+`esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a-elnino-34bfec1`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
 Both upstream payloads plus the committed exploit files, `hello_world.elf`,
 site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
-70 % of it, and the combined staged set currently uses 7,984,661 bytes (about
-7.61 MiB: 5.47 MiB of upstream payloads, plus 2.14 MiB of committed site,
+70 % of it, and the combined staged set currently uses 7,987,061 bytes (about
+7.62 MiB: 5.47 MiB of upstream payloads, plus 2.14 MiB of committed site,
 exploit, hello_world and ElNino files; 84.1 % of that 70 % budget), leaving
 roughly 1.44 MiB under the budget before a layout change is needed.
 
@@ -276,7 +276,7 @@ then fetches `/send-payloads?file=shadowmountplus.elf`. The board sends elfldr
 9021. Post-boot native syscall/arena calls were removed after CE-108262-9;
 `/send-payloads` is also usable manually for diagnostics. `hello_world.elf`
 remains bundled for manual diagnostics and is not auto-sent. ShadowMountPlus
-1.7beta14 declares support for 14.00–14.42, and the committed `hello_world.elf`
+1.7beta14a declares support for 14.00–14.42, and the committed `hello_world.elf`
 test payload comes from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
 Validate the sender on a real 14.x console.
 

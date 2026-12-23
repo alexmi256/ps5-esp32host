@@ -46,7 +46,7 @@ The bundled `kstuff.elf` is ElKerninoStuff `v0.1.1`
 (`Fenix46/kstuff-ng-14.23`); its primary target is 14.23 no-TF and its FPKG
 profile table covers 14.00, 14.10 and 14.23 only (no 14.20 profile), so 14.20
 behavior remains experimental and ShadowMountPlus may wait if kstuff does not
-start. ShadowMountPlus 1.7beta14 declares support for 14.00–14.42. The committed
+start. ShadowMountPlus 1.7beta14a declares support for 14.00–14.42. The committed
 `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0) and sends a `Hello, world!` system notification.
 Validate on a real 14.x console.
@@ -178,7 +178,7 @@ diagnostics (it accepts percent-encoded filenames and extra query parameters,
 relays to the requesting IPv4 peer or the last DHCP-assigned station IP, and
 includes the failure reason in 400/500 response bodies). `hello_world.elf`
 remains bundled for manual diagnostics and is not auto-sent. This sender is
-new and experimental and needs a real-console run. ShadowMountPlus 1.7beta14
+new and experimental and needs a real-console run. ShadowMountPlus 1.7beta14a
 declares support for 14.00–14.42, and the committed `hello_world.elf` test
 payload comes from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
 
@@ -195,14 +195,14 @@ the payloads, stage, build, package, verify the zip and image, and upload
 Trigger it from **Actions → Build ESP32-S3 firmware → Run workflow** when a
 payload project publishes a release. The release tag enumerates the payload set
 and includes the ElNino short commit as a suffix (for example
-`esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14-elnino-34bfec1`),
+`esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a-elnino-34bfec1`),
 so the same set is never published twice unless **force** is checked. Pushes to
 `main` that touch the firmware build a workflow artifact but do not publish.
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse
-to exceed 70 % of it; the current combined staged set uses 7,984,661 bytes
-(about 7.61 MiB: 5.47 MiB of upstream payloads plus 2.14 MiB of committed
+to exceed 70 % of it; the current combined staged set uses 7,987,061 bytes
+(about 7.62 MiB: 5.47 MiB of upstream payloads plus 2.14 MiB of committed
 site, exploit, hello_world and ElNino files; 84.1 % of that 70 % budget).
 Moving past that limit means shrinking a payload, dropping one, or changing
 `partitions.csv` and the app partition size together.
@@ -254,7 +254,7 @@ percent-encoded filenames and extra query parameters, enforces the exact bundled
 payload allowlist, falls back from the requesting peer to the last DHCP-assigned
 station IP, and returns the failure reason in 400/500 response bodies.
 `hello_world.elf` remains bundled for manual diagnostics and is not auto-sent.
-ShadowMountPlus 1.7beta14 declares support for 14.00–14.42, and the committed
+ShadowMountPlus 1.7beta14a declares support for 14.00–14.42, and the committed
 `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0). Validate the sender on a real 14.x console.
 

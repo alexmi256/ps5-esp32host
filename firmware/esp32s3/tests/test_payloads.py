@@ -169,20 +169,22 @@ class PayloadsTests(unittest.TestCase):
             kstuff["release_url"],
             "https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1",
         )
-        self.assertEqual(entries["shadowmountplus.elf"]["tag"], "1.7beta14")
+        self.assertEqual(entries["shadowmountplus.elf"]["tag"], "1.7beta14a")
+        self.assertEqual(entries["shadowmountplus.elf"]["asset"],
+                         "ShadowMountPlus_1.7beta14a.zip")
         self.assertEqual(
             lock["payload_bytes"],
             sum(entry["size"] for entry in lock["payloads"]),
         )
         self.assertEqual(
             lock["release_tag"],
-            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14-elnino-34bfec1",
+            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a-elnino-34bfec1",
         )
 
     def test_summarize_tag_and_sources_include_elnino_short_sha(self):
         entries = [
             {"label": "kstuff-ng", "tag": "v0.1.1", "size": 2071064},
-            {"label": "ShadowMountPlus", "tag": "1.7beta14", "size": 3665360},
+            {"label": "ShadowMountPlus", "tag": "1.7beta14a", "size": 3667760},
         ]
         budget = 13565952
         shared = 12345
@@ -191,12 +193,12 @@ class PayloadsTests(unittest.TestCase):
         short = self.elnino_commit[:7]
         self.assertEqual(
             tag,
-            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14"
+            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a"
             f"-elnino-{short}",
         )
         self.assertEqual(
             sources,
-            "kstuff-ng v0.1.1 + ShadowMountPlus 1.7beta14"
+            "kstuff-ng v0.1.1 + ShadowMountPlus 1.7beta14a"
             f" + ElNino {short}",
         )
         self.assertEqual(total, sum(entry["size"] for entry in entries))
@@ -226,9 +228,9 @@ class PayloadsTests(unittest.TestCase):
             "shadowmountplus.elf", "drakmor/ShadowMountPlus",
             "ShadowMountPlus_{tag}.zip", "ShadowMountPlus",
             archive_member="shadowmountplus.elf")
-        asset_name = asset_name or "ShadowMountPlus_1.7beta14.zip"
+        asset_name = asset_name or "ShadowMountPlus_1.7beta14a.zip"
         release = {
-            "tag_name": "1.7beta14",
+            "tag_name": "1.7beta14a",
             "published_at": "2026-12-22T00:00:00Z",
             "html_url": "https://example.invalid/release",
             "assets": [{
@@ -242,7 +244,7 @@ class PayloadsTests(unittest.TestCase):
                 mock.patch.object(payloads, "download", return_value=blob), \
                 mock.patch.object(payloads, "sidecar_digest", return_value=None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            return payloads.fetch([(spec, "1.7beta14")], None, directory), directory
+            return payloads.fetch([(spec, "1.7beta14a")], None, directory), directory
 
     def test_zip_spec_extracts_member_and_records_metadata(self):
         elf = b"\x7fELF fixture shadowmountplus from zip"
@@ -255,9 +257,9 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual((directory / "shadowmountplus.elf").read_bytes(), elf)
         entry = lock["payloads"][0]
         self.assertEqual(entry["file"], "shadowmountplus.elf")
-        self.assertEqual(entry["asset"], "ShadowMountPlus_1.7beta14.zip")
+        self.assertEqual(entry["asset"], "ShadowMountPlus_1.7beta14a.zip")
         self.assertEqual(entry["url"],
-                         "https://example.invalid/ShadowMountPlus_1.7beta14.zip")
+                         "https://example.invalid/ShadowMountPlus_1.7beta14a.zip")
         self.assertEqual(entry["member"], "shadowmountplus.elf")
         self.assertEqual(entry["archive_sha256"], hashlib.sha256(blob).hexdigest())
         self.assertEqual(entry["size"], len(elf))
@@ -357,6 +359,69 @@ class PayloadsTests(unittest.TestCase):
             "file", "label", "repo", "tag", "asset", "published_at",
             "release_url", "url", "size", "sha256", "upstream_sha256",
         })
+
+    def test_sidecar_digest_parses_upstream_sha256_asset(self):
+        digest = "53eafcda618a825c5e55a9c19a18eee2d8f9741a0256631288cf9d3cd579e1cd"
+        release = {"assets": [
+            {"name": "kstuff.elf", "browser_download_url": "https://example.invalid/kstuff.elf"},
+            {"name": "kstuff.elf.sha256",
+             "browser_download_url": "https://example.invalid/kstuff.elf.sha256"},
+        ]}
+        asset = release["assets"][0]
+        with mock.patch.object(payloads, "download",
+                               return_value=f"{digest}  kstuff.elf\n".encode()) as download:
+            result = payloads.sidecar_digest(release, asset, None)
+        self.assertEqual(result, digest)
+        download.assert_called_once_with("https://example.invalid/kstuff.elf.sha256", None)
+
+    def test_sidecar_digest_missing_returns_none_and_malformed_raises(self):
+        asset = {"name": "kstuff.elf", "browser_download_url":
+                 "https://example.invalid/kstuff.elf"}
+        self.assertIsNone(payloads.sidecar_digest({"assets": [asset]}, asset, None))
+        bad_release = {"assets": [asset,
+            {"name": "kstuff.elf.sha256",
+             "browser_download_url": "https://example.invalid/kstuff.elf.sha256"},
+        ]}
+        with mock.patch.object(payloads, "download", return_value=b"not a digest\n"):
+            with self.assertRaisesRegex(SystemExit, "has no SHA-256 digest"):
+                payloads.sidecar_digest(bad_release, asset, None)
+
+    def _fetch_direct_with_sidecar(self, sidecar_text):
+        elf = b"\x7fELF fixture direct kstuff"
+        spec = payloads.SPECS[0]
+        release = {"tag_name": "v0.1.1", "published_at": "2026-12-23T20:25:01Z",
+                   "html_url": "https://example.invalid/release",
+                   "assets": [
+                       {"name": "kstuff.elf", "size": len(elf),
+                        "browser_download_url": "https://example.invalid/kstuff.elf"},
+                       {"name": "kstuff.elf.sha256",
+                        "browser_download_url": "https://example.invalid/kstuff.elf.sha256"},
+                   ]}
+        def fake_download(url, token):
+            if url.endswith(".sha256"):
+                return sidecar_text
+            return elf
+        directory = self.repo / "direct-sidecar-out"
+        with mock.patch.object(payloads, "resolve_release", return_value=release), \
+                mock.patch.object(payloads, "download", side_effect=fake_download), \
+                contextlib.redirect_stdout(io.StringIO()):
+            lock = payloads.fetch([(spec, "v0.1.1")], None, directory)
+        return lock, directory, elf
+
+    def test_direct_spec_records_matching_sidecar_digest(self):
+        elf = b"\x7fELF fixture direct kstuff"
+        digest = hashlib.sha256(elf).hexdigest()
+        lock, directory, _ = self._fetch_direct_with_sidecar(
+            f"{digest}  kstuff.elf\n".encode())
+        entry = lock["payloads"][0]
+        self.assertEqual(entry["sha256"], digest)
+        self.assertTrue(entry["upstream_sha256"])
+        self.assertEqual((directory / "kstuff.elf").read_bytes(), elf)
+
+    def test_direct_spec_rejects_mismatched_sidecar_digest(self):
+        with self.assertRaisesRegex(SystemExit, "does not match the upstream"):
+            self._fetch_direct_with_sidecar(("0" * 64 + "  kstuff.elf\n").encode())
+        self.assertFalse((self.repo / "direct-sidecar-out" / "kstuff.elf").exists())
 
     def test_resolve_release_allows_prerelease_for_zip_spec(self):
         releases = [
@@ -538,7 +603,7 @@ class PayloadsTests(unittest.TestCase):
                 contextlib.redirect_stdout(stdout):
             code = payloads.main([
                 "--kstuff", "v0.1.1",
-                "--shadowmountplus", "1.7beta14",
+                "--shadowmountplus", "1.7beta14a",
                 "--payload-dir", str(payload_dir),
                 "--summary", str(summary),
                 "--github-output", str(github_output),
@@ -547,7 +612,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         lock = json.loads(summary.read_text())
         expected_tag = (
-            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14"
+            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a"
             f"-elnino-{self.elnino_commit[:7]}"
         )
         self.assertEqual(lock["elnino_commit"], self.elnino_commit)

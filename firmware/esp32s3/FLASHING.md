@@ -25,7 +25,7 @@ peer to the last DHCP-assigned station IP, and returns the failure reason in
 (`Fenix46/kstuff-ng-14.23`) `v0.1.1`; its primary target is 14.23 no-TF and its
 FPKG profile table covers 14.00, 14.10 and 14.23 only (no 14.20 profile), so
 14.20 behavior remains experimental and ShadowMountPlus may wait if kstuff does
-not start. ShadowMountPlus 1.7beta14 declares support for 14.00–14.42. The
+not start. ShadowMountPlus 1.7beta14a declares support for 14.00–14.42. The
 committed `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0) and sends a `Hello, world!` system notification.
 Needs a real-console run.
@@ -172,6 +172,6 @@ fetches `/send-payloads?file=shadowmountplus.elf`; the board sends elfldr
 9021. The page has no post-boot native syscall/arena code (removed after
 CE-108262-9), and `/send-payloads` is also available for manual/diagnostic use.
 `hello_world.elf` remains bundled for manual diagnostics and is not auto-sent.
-ShadowMountPlus 1.7beta14 declares support for 14.00–14.42, and the committed
+ShadowMountPlus 1.7beta14a declares support for 14.00–14.42, and the committed
 `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0). Validate on a real 14.x console.
