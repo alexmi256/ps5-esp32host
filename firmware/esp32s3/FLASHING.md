@@ -21,7 +21,7 @@ CE-108262-9. `/send-payloads?file=<name>` is also available for
 manual/diagnostic use. `kstuff.elf` is skipped for now because the pinned
 Fenix46/kstuff-ng-14.23 fork's FPKG profile table covers 14.00, 14.10 and 14.23
 only (no 14.20 profile), and `nanodns.elf` is skipped because nanoDNS 0.4
-declares support only through 13.60. ShadowMountPlus 1.17beta13b declares support
+declares support only through 13.60. ShadowMountPlus 1.7beta14 declares support
 for 14.00–14.42. The committed `hello_world.elf` test payload is built from
 `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a `Hello, world!`
 system notification. Needs a real-console run.
@@ -156,6 +156,6 @@ CE-108262-9), and `/send-payloads` is also available for manual/diagnostic use.
 kstuff is skipped for now because the pinned
 Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (only 14.00, 14.10 and
 14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 declares support only
-through 13.60. ShadowMountPlus 1.17beta13b declares support for 14.00–14.42, and
+through 13.60. ShadowMountPlus 1.7beta14 declares support for 14.00–14.42, and
 the committed `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0). Validate on a real 14.x console.

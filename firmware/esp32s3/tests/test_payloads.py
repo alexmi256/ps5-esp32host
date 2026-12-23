@@ -370,6 +370,23 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual(release["tag_name"], "1.17beta13b")
         self.assertIn("has no matching asset", stdout.getvalue())
 
+    def test_resolve_release_skips_release_with_ambiguous_assets(self):
+        releases = [
+            {"tag_name": "1.7beta14", "draft": False, "prerelease": True,
+             "published_at": "2026-12-24T00:00:00Z",
+             "assets": [{"name": "ShadowMountPlus_1.7beta14.zip", "size": 1},
+                        {"name": "ShadowMountPlus_extra.zip", "size": 1}]},
+            {"tag_name": "1.17beta13b", "draft": False, "prerelease": True,
+             "published_at": "2026-12-22T16:50:10Z",
+             "assets": [{"name": "ShadowMountPlus_1.17beta13b.zip", "size": 1}]},
+        ]
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            release = payloads.resolve_release(payloads.SPECS[2], "", None,
+                                               releases=releases)
+        self.assertEqual(release["tag_name"], "1.17beta13b")
+        self.assertIn("has multiple matching assets", stdout.getvalue())
+
     def test_resolve_release_errors_when_no_release_has_usable_asset(self):
         releases = [
             {"tag_name": "1.7beta14", "draft": False, "prerelease": True,

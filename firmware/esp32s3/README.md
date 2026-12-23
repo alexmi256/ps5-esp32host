@@ -34,7 +34,7 @@ syscall/arena calls (that path was removed after CE-108262-9).
 `kstuff.elf` is skipped for now because the pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table
 covers 14.00, 14.10 and 14.23 only (no 14.20 profile), and loading it on 14.20
 triggered CE-108262-9 / low-memory errors; `nanodns.elf` is skipped because
-nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.17beta13b
+nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.7beta14
 declares support for 14.00–14.42. The committed `hello_world.elf` test payload
 is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a
 `Hello, world!` system notification. Validate on a real 14.x console.
@@ -161,7 +161,7 @@ kstuff is skipped because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20
 FPKG profile (its table covers 14.00, 14.10 and 14.23), and nanoDNS 0.4
 declares support only through 13.60. This sender is a diagnostic build for
 14.20, is new and experimental, and needs a real-console run. ShadowMountPlus
-1.17beta13b declares support for 14.00–14.42, and the committed `hello_world.elf`
+1.7beta14 declares support for 14.00–14.42, and the committed `hello_world.elf`
 test payload comes from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
 
 Generated site, certificate keys, SDK config, build products and packages are
@@ -236,7 +236,7 @@ the board, pauses 10 seconds, then fetches
 now because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile
 (its table covers 14.00, 14.10 and 14.23), and `nanodns.elf` is skipped because
 nanoDNS 0.4 still declares support only through 13.60. ShadowMountPlus
-1.17beta13b declares support for 14.00–14.42, and the committed `hello_world.elf`
+1.7beta14 declares support for 14.00–14.42, and the committed `hello_world.elf`
 test payload is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
 Validate the sender on a real 14.x console.
 

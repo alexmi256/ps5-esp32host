@@ -160,7 +160,11 @@ def select_release(spec: Spec, releases: list[dict]) -> tuple[dict, dict]:
 
 def resolve_release(spec: Spec, tag: str, token: str | None,
                     releases: list[dict] | None = None) -> dict:
-    """Return release metadata for ``tag``, or the newest usable release."""
+    """Return release metadata for ``tag``, or the newest usable release.
+
+    ``releases`` optionally supplies fixture release metadata for unpinned
+    lookup; explicit tags always use the tag endpoint.
+    """
     if tag and tag.lower() not in ("", "latest"):
         release = api_json(f"/repos/{spec.repo}/releases/tags/{urllib.parse.quote(tag)}",
                            token)
