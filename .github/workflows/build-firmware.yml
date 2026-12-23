@@ -4,18 +4,13 @@ name: Build ESP32-S3 firmware
 # the Actions tab whenever one of the bundled PS5 payloads ships a new release.
 # Leave the tag inputs empty to take each project's newest release; fill one in
 # to pin/roll back a single payload. ShadowMountPlus resolves its newest release
-# including prerelease/beta releases; nanoDNS resolves its newest stable release.
-# kstuff resolves the newest release of the custom alexmi256/kstuff-ng-14.23
-# fork (Fenix46 feat/14.23-no-tf no-TF 14.xx build).
+# including prerelease/beta releases; kstuff resolves the newest stable release
+# of Fenix46/kstuff-ng-14.23 (ElKerninoStuff).
 on:
   workflow_dispatch:
     inputs:
-      nanodns:
-        description: "drakmor/nanoDNS release tag (empty = newest stable release)"
-        type: string
-        default: ""
       kstuff:
-        description: "alexmi256/kstuff-ng-14.23 fork release tag (custom Fenix46 no-TF 14.23; empty = newest stable release)"
+        description: "Fenix46/kstuff-ng-14.23 release tag (empty = newest stable release)"
         type: string
         default: ""
       shadowmountplus:
@@ -92,7 +87,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python tools/payloads.py \
-            --nanodns "${{ inputs.nanodns }}" \
             --kstuff "${{ inputs.kstuff }}" \
             --shadowmountplus "${{ inputs.shadowmountplus }}" \
             --github-output "$GITHUB_OUTPUT"

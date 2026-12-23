@@ -6,7 +6,6 @@ __pycache__/
 *.key
 # PS5 payloads fetched from upstream releases by firmware/esp32s3/tools/payloads.py.
 # payloads/payloads.lock.json records the exact releases the firmware bundles.
-/payloads/nanodns.elf
 /payloads/kstuff.elf
 /payloads/shadowmountplus.elf
 # Packaged firmware is published as a GitHub release asset, not committed.

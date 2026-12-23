@@ -155,15 +155,12 @@ async function sendElf(name, payload, p, chain) {
 
 export async function loadOptionalPayloads(p, chain, log) {
   log("preparing optional payloads");
-  const nanodns = await mapElf("nanodns.elf", p, chain);
-  const shadowmount = await mapElf("shadowmountplus.elf", p, chain);
   const kstuff = await mapElf("kstuff.elf", p, chain);
-  await sendElf("nanodns.elf", nanodns, p, chain);
-  log("nanodns.elf sent");
-  await sendElf("shadowmountplus.elf", shadowmount, p, chain);
-  log("shadowmountplus.elf sent");
+  const shadowmount = await mapElf("shadowmountplus.elf", p, chain);
   await sendElf("kstuff.elf", kstuff, p, chain);
   log("kstuff.elf sent");
+  await sendElf("shadowmountplus.elf", shadowmount, p, chain);
+  log("shadowmountplus.elf sent");
 }
 
 function patchShellcode(blob, symbols) {

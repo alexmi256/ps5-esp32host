@@ -6,7 +6,7 @@
 int main(void)
 {
     static const char *const allowed[] = {
-        "hello_world.elf", "shadowmountplus.elf", "kstuff.elf", "nanodns.elf",
+        "hello_world.elf", "shadowmountplus.elf", "kstuff.elf",
     };
     char out[64];
     for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
@@ -30,7 +30,6 @@ int main(void)
          "hello_world.elf"},
         {"/send-payloads?file=shadowmountplus%2Eelf&cache=1", "shadowmountplus.elf"},
         {"/send-payloads?file=kstuff%2eelf", "kstuff.elf"},
-        {"/send-payloads?flag=1&file=nanodns%2Eelf&x=y", "nanodns.elf"},
     };
     for (size_t i = 0; i < sizeof(accepted) / sizeof(accepted[0]); i++) {
         memset(out, 'x', sizeof(out));
@@ -59,6 +58,8 @@ int main(void)
         "/send-payloads?other=hello_world.elf",
         "/send-payloads?file",
         "/send-payloads?file=elfldr-ps5-1360.elf",
+        "/send-payloads?file=nanodns.elf",
+        "/send-payloads?flag=1&file=nanodns%2Eelf&x=y",
         "/send-payloads?file=payloads/hello_world.elf",
         "/send-payloads?file=hello_world.elf\n",
         "/send-payloads?file=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
