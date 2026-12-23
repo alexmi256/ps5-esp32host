@@ -2,7 +2,7 @@
 """Download the PS5 payloads this firmware bundles from their upstream releases.
 
 Every run resolves one release per payload (an explicit tag, or the newest
-non-prerelease release), downloads the console-side ELF, verifies it, and
+allowed release), downloads the console-side ELF, verifies it, and
 records tag/size/SHA-256 in ``payloads/payloads.lock.json``. ``prepare.py``
 refuses to stage payloads that disagree with that lock, so a flashed image can
 always be traced back to exact upstream releases.
@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
 import sys
 import tempfile
+import zipfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,19 +47,26 @@ import prepare  # noqa: E402 - the staging list stays defined in one place
 
 @dataclass(frozen=True)
 class Spec:
-    """One bundled payload: staged filename, upstream repo, release asset name."""
+    """One bundled payload: staged filename, upstream repo, release asset name.
+
+    ``asset`` may contain ``{tag}`` and, when ``archive_member`` is set,
+    names a ZIP archive from which that single member is extracted.
+    """
 
     filename: str
     repo: str
     asset: str
     label: str
+    archive_member: str | None = None
+    allow_prerelease: bool = False
 
 
 SPECS: tuple[Spec, ...] = (
     Spec("nanodns.elf", "drakmor/nanoDNS", "nanodns.elf", "nanoDNS"),
     Spec("kstuff.elf", "EchoStretch/kstuff-ng", "kstuff.elf", "kstuff-ng"),
-    Spec("shadowmountplus.elf", "drakmor/ShadowMountPlus", "shadowmountplus.elf",
-         "ShadowMountPlus"),
+    Spec("shadowmountplus.elf", "drakmor/ShadowMountPlus",
+         "ShadowMountPlus_{tag}.zip", "ShadowMountPlus",
+         archive_member="shadowmountplus.elf", allow_prerelease=True),
 )
 
 
@@ -84,10 +93,17 @@ def api_json(path: str, token: str | None) -> dict:
 
 
 def resolve_release(spec: Spec, tag: str, token: str | None) -> dict:
-    """Return the release metadata for ``tag``, or the newest stable release."""
+    """Return release metadata for ``tag``, or the newest allowed release."""
     if tag and tag.lower() not in ("", "latest"):
         release = api_json(f"/repos/{spec.repo}/releases/tags/{urllib.parse.quote(tag)}",
                            token)
+    elif spec.allow_prerelease:
+        releases = api_json(f"/repos/{spec.repo}/releases?per_page=100", token)
+        candidates = [entry for entry in releases if not entry.get("draft")]
+        if not candidates:
+            raise SystemExit(f"{spec.repo} publishes no releases")
+        release = max(candidates,
+                      key=lambda entry: entry.get("published_at") or "")
     else:
         release = api_json(f"/repos/{spec.repo}/releases/latest", token)
     if release.get("draft"):
@@ -99,11 +115,14 @@ def pick_asset(spec: Spec, release: dict) -> dict:
     assets = release.get("assets") or []
     if not assets:
         raise SystemExit(f"{spec.repo} {release['tag_name']} publishes no assets")
-    wanted = spec.asset.lower()
-    exact = [asset for asset in assets if asset["name"].lower() == wanted]
-    if not exact:
-        suffix = [asset for asset in assets if asset["name"].lower().endswith(wanted)]
-        exact = suffix
+    wanted = spec.asset.format(tag=release["tag_name"]).lower()
+    if spec.archive_member:
+        exact = [asset for asset in assets
+                 if asset["name"].lower().endswith(".zip")]
+    else:
+        exact = [asset for asset in assets if asset["name"].lower() == wanted]
+        if not exact:
+            exact = [asset for asset in assets if asset["name"].lower().endswith(wanted)]
     if len(exact) != 1:
         listing = ", ".join(a["name"] for a in assets)
         raise SystemExit(f"Cannot pick {spec.asset} from {spec.repo} "
@@ -114,6 +133,50 @@ def pick_asset(spec: Spec, release: dict) -> dict:
 def download(url: str, token: str | None) -> bytes:
     with urllib.request.urlopen(request(url, token, "*/*"), timeout=300) as response:
         return response.read()
+
+
+def extract_archive_member(archive_name: str, blob: bytes, member: str) -> bytes:
+    """Safely extract exactly one ELF ``member`` from a ZIP release asset."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+            infos = archive.infolist()
+            matches = []
+            for info in infos:
+                name = info.filename
+                if info.is_dir() or name.endswith("/"):
+                    raise SystemExit(f"{archive_name}: archive contains a directory "
+                                     f"entry {name!r}")
+                if not name or "\x00" in name:
+                    raise SystemExit(f"{archive_name}: invalid archive member name")
+                normalized = name.replace("\\", "/")
+                if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
+                    raise SystemExit(f"{archive_name}: unsafe absolute archive member "
+                                     f"{name!r}")
+                parts = normalized.split("/")
+                if any(part in ("", ".", "..") for part in parts):
+                    raise SystemExit(f"{archive_name}: unsafe archive member path "
+                                     f"{name!r}")
+                if name == member:
+                    matches.append(info)
+            if not matches:
+                raise SystemExit(f"{archive_name}: archive does not contain {member}")
+            if len(matches) != 1:
+                raise SystemExit(f"{archive_name}: archive contains {len(matches)} "
+                                 f"entries named {member}")
+            info = matches[0]
+            if info.file_size > MAX_PAYLOAD_BYTES:
+                raise SystemExit(f"{archive_name}: {member} is {info.file_size:,} bytes, "
+                                 f"over the {MAX_PAYLOAD_BYTES:,}-byte payload limit")
+            with archive.open(info) as stream:
+                data = stream.read(MAX_PAYLOAD_BYTES + 1)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, OSError) as error:
+        raise SystemExit(f"{archive_name}: invalid ZIP archive: {error}") from error
+    if len(data) > MAX_PAYLOAD_BYTES:
+        raise SystemExit(f"{archive_name}: {member} exceeds the "
+                         f"{MAX_PAYLOAD_BYTES:,}-byte payload limit")
+    if data[:4] != b"\x7fELF":
+        raise SystemExit(f"{archive_name}: {member} is not an ELF image")
+    return data
 
 
 def sidecar_digest(release: dict, asset: dict, token: str | None) -> str | None:
@@ -185,15 +248,24 @@ def fetch(specs_and_tags, token: str | None, directory: Path) -> dict:
         if len(blob) != asset["size"]:
             raise SystemExit(f"{asset['name']}: downloaded {len(blob):,} of "
                              f"{asset['size']:,} bytes")
-        if blob[:4] != b"\x7fELF":
-            raise SystemExit(f"{asset['name']}: not an ELF image")
-        digest = hashlib.sha256(blob).hexdigest()
         declared = sidecar_digest(release, asset, token)
-        if declared and declared != digest:
+        archive_sha256 = None
+        if spec.archive_member:
+            archive_sha256 = hashlib.sha256(blob).hexdigest()
+            if declared and declared != archive_sha256:
+                raise SystemExit(f"{asset['name']}: SHA-256 {archive_sha256} does not "
+                                 f"match the upstream {declared}")
+            payload = extract_archive_member(asset["name"], blob, spec.archive_member)
+        else:
+            if blob[:4] != b"\x7fELF":
+                raise SystemExit(f"{asset['name']}: not an ELF image")
+            payload = blob
+        digest = hashlib.sha256(payload).hexdigest()
+        if not spec.archive_member and declared and declared != digest:
             raise SystemExit(f"{asset['name']}: SHA-256 {digest} does not match the "
                              f"upstream {declared}")
-        write_atomic(directory / spec.filename, blob)
-        entries.append({
+        write_atomic(directory / spec.filename, payload)
+        entry = {
             "file": spec.filename,
             "label": spec.label,
             "repo": spec.repo,
@@ -202,10 +274,14 @@ def fetch(specs_and_tags, token: str | None, directory: Path) -> dict:
             "published_at": release.get("published_at"),
             "release_url": release.get("html_url"),
             "url": asset["browser_download_url"],
-            "size": len(blob),
+            "size": len(payload),
             "sha256": digest,
             "upstream_sha256": declared is not None,
-        })
+        }
+        if spec.archive_member:
+            entry["member"] = spec.archive_member
+            entry["archive_sha256"] = archive_sha256
+        entries.append(entry)
     return {"payloads": entries}
 
 
@@ -250,8 +326,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     for spec in SPECS:
         flag = "--" + spec.label.lower().replace("-", "")
+        default = ("newest release (prereleases included)" if spec.allow_prerelease
+                   else "newest stable release")
         parser.add_argument(flag, default="", metavar="TAG",
-                            help=f"{spec.repo} release tag (default: newest stable release)")
+                            help=f"{spec.repo} release tag (default: {default})")
     parser.add_argument("--payload-dir", default=str(PAYLOAD_DIR),
                         help="directory to write the payload ELFs into")
     parser.add_argument("--summary", default=str(LOCK_FILE),

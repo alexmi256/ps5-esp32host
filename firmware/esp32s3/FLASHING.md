@@ -9,8 +9,10 @@ through 13.60** and **ElNino** for **14.00, 14.10, 14.20, 14.22 and 14.23**
 (from [BreadJS/elnino](https://github.com/BreadJS/elnino) by BreadJS, Ascend
 and GK1899, pinned as a git submodule). The homepage routes any **14.x** console
 automatically to `/elnino/`. Other 14.x versions land on ElNino's unsupported
-page. 14.2x payload delivery is not included in this integration: no payload
-sender exists yet, and upstream payload ranges may not cover 14.2x.
+page. 14.2x payload delivery is not included in this integration: no ElNino
+payload sender exists yet, and while ShadowMountPlus 1.7beta13 declares support
+for 14.00–14.42, kstuff-ng v1.05 and nanoDNS 0.4 still declare support only
+through 13.60.
 
 ## Program from Windows
 
@@ -114,4 +116,6 @@ via the **Build ESP32-S3 firmware** workflow and flash the new release. The full
 step-by-step procedure is under "Updating ElNino (new firmware support)" in the
 root [README.md](../../README.md) and
 [firmware/esp32s3/README.md](README.md). 14.2x payload delivery remains
-separate and out of scope until a sender and compatible payload releases exist.
+separate and out of scope until a sender exists: ShadowMountPlus 1.7beta13
+declares support for 14.00–14.42, but kstuff-ng v1.05 and nanoDNS 0.4 still
+declare support only through 13.60.
