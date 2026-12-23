@@ -2,7 +2,7 @@
 """Download the PS5 payloads this firmware bundles from their upstream releases.
 
 Every run resolves one release per payload (an explicit tag, or the newest
-non-prerelease release), downloads the console-side ELF, verifies it, and
+allowed release), downloads the console-side ELF, verifies it, and
 records tag/size/SHA-256 in ``payloads/payloads.lock.json``. ``prepare.py``
 refuses to stage payloads that disagree with that lock, so a flashed image can
 always be traced back to exact upstream releases.
