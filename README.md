@@ -119,7 +119,11 @@ elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP
 on port 9021, which downloads the payload from `192.168.4.1` and spawns it.
 The overlay performs no post-boot native syscall or arena calls; that path was
 removed after it caused CE-108262-9. `/send-payloads?file=<name>` can also be
-called manually for diagnostics (it relays to the requesting IPv4 peer).
+called manually for diagnostics: the query parser accepts percent-encoded values
+and ignores extra parameters, enforces the exact bundled filename allowlist, and
+relays to the requesting IPv4 peer or, if that cannot be determined, the last
+DHCP-assigned station IP. Error responses (HTTP 400/500) include the reason in
+the body, and the overlay logs the response body on failure.
 `kstuff.elf` is skipped for now because the pinned
 Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (its table covers 14.00,
 14.10 and 14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 only
@@ -181,7 +185,10 @@ by sending elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the
 console's DHCP IP on port 9021; `pipe=0` keeps the spawned payload from
 inheriting elfldr's client connection. Post-boot native syscall/arena code was
 removed from the overlay after CE-108262-9. The `/send-payloads?file=<name>`
-endpoint is also available for manual/diagnostic use. It skips `kstuff.elf`
+endpoint is also available for manual/diagnostic use; it accepts percent-encoded
+filenames and extra query parameters, enforces the exact allowlist, falls back
+from the requesting peer to the last DHCP-assigned station IP, and returns the
+specific error reason in the 400/500 response body. It skips `kstuff.elf`
 (no 14.20 profile in the pinned fork) and `nanodns.elf` (nanoDNS 0.4 supports
 only through 13.60) for now.
 

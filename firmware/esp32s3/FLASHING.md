@@ -18,7 +18,10 @@ relays each request by sending elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021; post-boot native syscall/arena calls were removed from the page after
 CE-108262-9. `/send-payloads?file=<name>` is also available for
-manual/diagnostic use. `kstuff.elf` is skipped for now because the pinned
+manual/diagnostic use: it accepts percent-encoded names and extra query
+parameters, enforces the exact payload allowlist, falls back from the requesting
+peer to the last DHCP-assigned station IP, and returns the failure reason in
+400/500 response bodies. `kstuff.elf` is skipped for now because the pinned
 Fenix46/kstuff-ng-14.23 fork's FPKG profile table covers 14.00, 14.10 and 14.23
 only (no 14.20 profile), and `nanodns.elf` is skipped because nanoDNS 0.4
 declares support only through 13.60. ShadowMountPlus 1.7beta14 declares support
@@ -83,7 +86,9 @@ board sends elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the
 console IP on port 9021. kstuff and nanoDNS are skipped for now (kstuff's fork
 has no 14.20 profile; nanoDNS supports only through 13.60). This sender is a
 diagnostic build for 14.20, is new/experimental and needs a real-console run.
-The `/send-payloads` endpoint can be called manually for diagnostics.
+The `/send-payloads` endpoint can be called manually for diagnostics and returns
+the specific failure reason in its 400/500 response body; it falls back to the
+last DHCP-assigned station IP when the requesting peer address is unavailable.
 
 A computer on the same board Wi-Fi can check `http://192.168.4.1/status`.
 `nslookup manuals.playstation.net 192.168.4.1` should return 192.168.4.1.

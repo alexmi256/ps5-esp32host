@@ -17,9 +17,19 @@ function elnino_sleep(ms) {
 async function elnino_request_payload(name) {
   logger.info(`Asking board to relay ${name}...`);
   const response = await fetch('/send-payloads?file=' + encodeURIComponent(name), {cache: 'no-store'});
-  if (!response || !response.ok) {
-    const status = response ? response.status : 'no response';
-    throw new Error(`Failed to queue ${name}: HTTP ${status}`);
+  if (!response) {
+    throw new Error(`Failed to queue ${name}: no response`);
+  }
+  if (!response.ok) {
+    let body = '';
+    try {
+      body = (await response.text()).trim().slice(0, 512);
+    } catch (error) {
+      body = '';
+    }
+    throw new Error(
+      `Failed to queue ${name}: HTTP ${response.status}${body ? ': ' + body : ''}`
+    );
   }
   logger.info(`Board queued ${name} for elfldr.`);
 }
@@ -48,7 +58,7 @@ async function elnino_send_payloads() {
     try {
       await elnino_request_payload('hello_world.elf');
     } catch (error) {
-      logger.error(`Failed to queue hello_world.elf: ${elnino_error_text(error)}`);
+      logger.error(elnino_error_text(error));
     }
 
     logger.info(`Pausing ${ELNINO_PAYLOAD_PAUSE_MS / 1000} seconds before the next payload...`);
@@ -57,7 +67,7 @@ async function elnino_send_payloads() {
     try {
       await elnino_request_payload('shadowmountplus.elf');
     } catch (error) {
-      logger.error(`Failed to queue shadowmountplus.elf: ${elnino_error_text(error)}`);
+      logger.error(elnino_error_text(error));
     }
 
     logger.info('Automatic payload sender finished.');
