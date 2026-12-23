@@ -132,6 +132,19 @@ int ps5_relay_build_request(const char *file, char *out, size_t capacity)
     return 0;
 }
 
+int ps5_relay_parse_http_status(const char *data, size_t length)
+{
+    if (!data || length < 12 || strncmp(data, "HTTP/", 5) != 0) return -1;
+    const char *space = memchr(data, ' ', length);
+    if (!space || (size_t)(data + length - space) < 4) return -1;
+    int code = 0;
+    for (int i = 1; i <= 3; i++) {
+        if (space[i] < '0' || space[i] > '9') return -1;
+        code = code * 10 + (space[i] - '0');
+    }
+    return code;
+}
+
 static int append_literal(char *out, size_t capacity, size_t *used,
                           const char *text)
 {

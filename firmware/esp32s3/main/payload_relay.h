@@ -30,6 +30,10 @@ int ps5_relay_extract_file(const char *uri, char *out, size_t capacity);
 // Returns 0 on success and -1 for a disallowed file or short buffer.
 int ps5_relay_build_request(const char *file, char *out, size_t capacity);
 
+// Parses the HTTP status code from the start of an elfldr response. Returns
+// -1 until the accumulated buffer contains a complete numeric status code.
+int ps5_relay_parse_http_status(const char *data, size_t length);
+
 // Formats the current relay status as a single-line JSON object:
 // {"file":"...","state":"...","connected":true,"status":200,"bytes":N,"detail":""}
 // Returns 0 on success and -1 for invalid arguments, an unknown state or a

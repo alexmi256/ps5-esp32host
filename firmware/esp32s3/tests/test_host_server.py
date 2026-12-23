@@ -65,6 +65,7 @@ class HostServerTests(unittest.TestCase):
                        "relay_status_set_bytes(total)",
                        "relay_status_set_done()",
                        "ps5_relay_response_find_error",
+                       "ps5_relay_parse_http_status(received, received_used)",
                        "relay_status_set_error"):
             self.assertIn(marker, task)
         for state in ('"idle"', '"running"', '"done"', '"error"'):

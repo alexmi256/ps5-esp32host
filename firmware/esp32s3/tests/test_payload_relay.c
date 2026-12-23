@@ -103,6 +103,15 @@ int main(void)
     assert(ps5_relay_build_request("hello_world.elf", NULL, 0) == -1);
     assert(ps5_relay_build_request(NULL, request, sizeof(request)) == -1);
 
+    const char *fragmented = "HTTP/1.1 200 OK\r\n\r\nspawned";
+    assert(ps5_relay_parse_http_status(fragmented, 3) == -1);
+    assert(ps5_relay_parse_http_status(fragmented, 11) == -1);
+    assert(ps5_relay_parse_http_status(fragmented, strlen(fragmented)) == 200);
+    const char *status_503 = "HTTP/1.1 503 Service Unavailable\r\n";
+    assert(ps5_relay_parse_http_status(status_503, strlen(status_503)) == 503);
+    assert(ps5_relay_parse_http_status("junk", 4) == -1);
+    assert(ps5_relay_parse_http_status(NULL, 0) == -1);
+
     ps5_relay_status_t status = {0};
     snprintf(status.file, sizeof(status.file), "%s", "kstuff.elf");
     snprintf(status.state, sizeof(status.state), "%s", "idle");

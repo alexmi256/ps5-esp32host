@@ -172,19 +172,6 @@ static void sanitize_uri(const char *uri, char *out, size_t capacity)
     out[used] = 0;
 }
 
-static int response_status_code(const char *data, size_t length)
-{
-    if (length < 12 || strncmp(data, "HTTP/", 5) != 0) return -1;
-    const char *space = memchr(data, ' ', length);
-    if (!space || (size_t)(data + length - space) < 4) return -1;
-    int code = 0;
-    for (int i = 1; i <= 3; i++) {
-        if (space[i] < '0' || space[i] > '9') return -1;
-        code = code * 10 + (space[i] - '0');
-    }
-    return code;
-}
-
 static void payload_relay_task(void *context)
 {
     payload_relay_args_t *args = context;
@@ -268,10 +255,6 @@ static void payload_relay_task(void *context)
             }
             break;
         }
-        if (total == 0) {
-            status = response_status_code(response, (size_t)got);
-            relay_status_set_http(status);
-        }
         total += (size_t)got;
         relay_status_set_bytes(total);
         size_t room = sizeof(received) - 1 - received_used;
@@ -280,6 +263,13 @@ static void payload_relay_task(void *context)
             memcpy(received + received_used, response, copy);
             received_used += copy;
             received[received_used] = 0;
+        }
+        if (status < 0) {
+            int parsed = ps5_relay_parse_http_status(received, received_used);
+            if (parsed >= 0) {
+                status = parsed;
+                relay_status_set_http(status);
+            }
         }
     }
     ESP_LOGI(TAG, "Relay finished for %s: HTTP status=%d bytes=%u errno=%d%s",
