@@ -30,7 +30,11 @@ pauses 10 seconds, and fetches `/send-payloads?file=shadowmountplus.elf`. The
 board issues elfldr's `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to
 the console's DHCP IP on port 9021 so the page makes no post-boot native
 syscall/arena calls (that path was removed after CE-108262-9).
-`/send-payloads?file=<name>` is also available for manual/diagnostic calls.
+`/send-payloads?file=<name>` is also available for manual/diagnostic calls; it
+accepts percent-encoded filenames and extra query parameters, enforces the exact
+bundled payload allowlist, and relays to the requesting IPv4 peer or the last
+DHCP-assigned station IP. 400/500 responses include the failure reason in the
+body, which the overlay logs on non-OK responses.
 `kstuff.elf` is skipped for now because the pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table
 covers 14.00, 14.10 and 14.23 only (no 14.20 profile), and loading it on 14.20
 triggered CE-108262-9 / low-memory errors; `nanodns.elf` is skipped because
@@ -155,7 +159,9 @@ DHCP IP on port 9021, using `pipe=0` so the spawned payload does not inherit
 elfldr's client connection. The overlay has no post-boot native syscall or
 arena code; that path was removed after CE-108262-9. The
 `/send-payloads?file=<name>` endpoint can also be called manually for
-diagnostics (it relays to the requesting IPv4 peer). `kstuff.elf` and
+diagnostics (it accepts percent-encoded filenames and extra query parameters,
+relays to the requesting IPv4 peer or the last DHCP-assigned station IP, and
+includes the failure reason in 400/500 response bodies). `kstuff.elf` and
 `nanodns.elf` are skipped for now.
 kstuff is skipped because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20
 FPKG profile (its table covers 14.00, 14.10 and 14.23), and nanoDNS 0.4
@@ -232,7 +238,10 @@ the board, pauses 10 seconds, then fetches
 `/send-payloads?file=shadowmountplus.elf`. The board sends elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021. Post-boot native syscall/arena calls were removed after CE-108262-9, and
-`/send-payloads` is available for manual/diagnostic use. `kstuff.elf` is skipped for
+`/send-payloads` is available for manual/diagnostic use; it accepts
+percent-encoded filenames and extra query parameters, enforces the exact bundled
+payload allowlist, falls back from the requesting peer to the last DHCP-assigned
+station IP, and returns the failure reason in 400/500 response bodies. `kstuff.elf` is skipped for
 now because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile
 (its table covers 14.00, 14.10 and 14.23), and `nanodns.elf` is skipped because
 nanoDNS 0.4 still declares support only through 13.60. ShadowMountPlus

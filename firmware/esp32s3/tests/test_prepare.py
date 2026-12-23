@@ -255,6 +255,9 @@ class PrepareTests(unittest.TestCase):
         self.assertNotIn("await elnino_request_payload('nanodns.elf');", overlay)
         self.assertIn("kstuff is skipped for now", overlay)
         self.assertIn("nanoDNS is skipped for now", overlay)
+        self.assertIn("await response.text()", overlay)
+        self.assertIn("logger.error(elnino_error_text(error));", overlay)
+        self.assertNotIn("Failed to queue hello_world.elf: ${", overlay)
 
 
 if __name__ == "__main__":

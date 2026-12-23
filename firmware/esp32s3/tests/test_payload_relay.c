@@ -17,20 +17,55 @@ int main(void)
         assert(strcmp(out, allowed[i]) == 0);
     }
 
+    struct {
+        const char *uri;
+        const char *expected;
+    } accepted[] = {
+        {"/send-payloads?file=hello_world.elf&cache=1", "hello_world.elf"},
+        {"/send-payloads?x=1&file=hello_world.elf&y=2", "hello_world.elf"},
+        {"/send-payloads?file=hello_world.elf#fragment", "hello_world.elf"},
+        {"/send-payloads?file=hello%5Fworld%2Eelf", "hello_world.elf"},
+        {"/send-payloads?file=hello%5fworld%2eelf", "hello_world.elf"},
+        {"/send-payloads?file=%68%65%6c%6c%6f%5f%77%6f%72%6c%64%2e%65%6c%66",
+         "hello_world.elf"},
+        {"/send-payloads?file=shadowmountplus%2Eelf&cache=1", "shadowmountplus.elf"},
+        {"/send-payloads?file=kstuff%2eelf", "kstuff.elf"},
+        {"/send-payloads?flag=1&file=nanodns%2Eelf&x=y", "nanodns.elf"},
+    };
+    for (size_t i = 0; i < sizeof(accepted) / sizeof(accepted[0]); i++) {
+        memset(out, 'x', sizeof(out));
+        assert(ps5_relay_extract_file(accepted[i].uri, out, sizeof(out)) == 0);
+        assert(strcmp(out, accepted[i].expected) == 0);
+    }
+
     static const char *const bad_uris[] = {
         "", "/send-payloads", "/send-payloads?", "/send-payloads?file=",
         "/send-payloads?file=../hello_world.elf",
+        "/send-payloads?file=%2E%2E%2Fhello_world.elf",
+        "/send-payloads?file=hello_world%2Eelf%2F",
         "/send-payloads?file=/hello_world.elf",
         "/send-payloads?file=hello_world.elf/",
         "/send-payloads?file=hello_world.elf?pipe=0",
+        "/send-payloads?file=hello_world.elf%3Fpipe%3D0",
+        "/send-payloads?file=hello_world.elf%26x%3D1",
         "/send-payloads?file=hello_world.elf%00",
+        "/send-payloads?file=hello_world.elf%",
+        "/send-payloads?file=hello_world.elf%2",
+        "/send-payloads?file=hello_world.elf%zz",
         "/send-payloads?file=HELLO_WORLD.ELF",
-        "/send-payloads?file=hello_world.elf&x=1",
+        "/send-payloads?file=%48ELLO_WORLD.ELF",
+        "/send-payloads?file=hello_world.elf&file=hello_world.elf",
+        "/send-payloads?file=hello_world.elf&file=kstuff.elf",
         "/send-payloads?other=hello_world.elf",
+        "/send-payloads?file",
         "/send-payloads?file=elfldr-ps5-1360.elf",
         "/send-payloads?file=payloads/hello_world.elf",
         "/send-payloads?file=hello_world.elf\n",
         "/send-payloads?file=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "/send-payloads?file=%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61%61",
+        "/send-payloads2?file=hello_world.elf",
+        "/send-payloads/?file=hello_world.elf",
+        "/send-payloads#file=hello_world.elf",
         "/other?file=hello_world.elf",
     };
     for (size_t i = 0; i < sizeof(bad_uris) / sizeof(bad_uris[0]); i++) {

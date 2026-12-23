@@ -23,6 +23,8 @@
 
 static const char *TAG = "ps5_host";
 static const uint8_t HOST_IP[] = {192, 168, 4, 1};
+static uint8_t station_ipv4[4];
+static volatile bool station_ipv4_valid;
 extern const unsigned char cert_start[] asm("_binary_server_crt_start");
 extern const unsigned char cert_end[] asm("_binary_server_crt_end");
 extern const unsigned char key_start[] asm("_binary_server_key_start");
@@ -72,6 +74,38 @@ static int peer_ipv4(httpd_req_t *request, uint8_t out[4])
         return -1;
     memcpy(out, &peer.sin_addr.s_addr, 4);
     return 0;
+}
+
+static int console_ipv4(httpd_req_t *request, uint8_t out[4], const char **source)
+{
+    if (peer_ipv4(request, out) == 0) {
+        *source = "peer";
+        return 0;
+    }
+    if (station_ipv4_valid) {
+        uint8_t candidate[4];
+        memcpy(candidate, station_ipv4, sizeof(candidate));
+        if (candidate[0] == 192 && candidate[1] == 168 && candidate[2] == 4 &&
+            candidate[3] != 0 && candidate[3] != 1) {
+            memcpy(out, candidate, sizeof(candidate));
+            *source = "station";
+            return 0;
+        }
+    }
+    *source = NULL;
+    return -1;
+}
+
+static void sanitize_uri(const char *uri, char *out, size_t capacity)
+{
+    size_t used = 0;
+    if (!uri) uri = "";
+    for (const unsigned char *p = (const unsigned char *)uri;
+         *p && used + 1 < capacity && used < 160; p++) {
+        unsigned char c = *p;
+        out[used++] = (c >= 0x20 && c < 0x7f) ? (char)c : '?';
+    }
+    out[used] = 0;
 }
 
 static int response_status_code(const char *data, size_t length)
@@ -162,17 +196,28 @@ static esp_err_t handle_send_payloads(httpd_req_t *request)
 {
     char file[PS5_RELAY_MAX_FILE] = {0};
     if (ps5_relay_extract_file(request->uri, file, sizeof(file)) != 0) {
-        ESP_LOGW(TAG, "Rejected relay request: %s", request->uri);
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid payload file");
+        char safe_uri[160];
+        sanitize_uri(request->uri, safe_uri, sizeof(safe_uri));
+        char message[224];
+        snprintf(message, sizeof(message), "Invalid payload file: %s", safe_uri);
+        ESP_LOGW(TAG, "Rejected relay request (400): %s", message);
+        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, message);
     }
     payload_relay_args_t *args = calloc(1, sizeof(*args));
-    if (!args)
+    if (!args) {
+        ESP_LOGE(TAG, "Relay request for %s failed: out of memory", file);
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
-    if (peer_ipv4(request, args->ipv4) != 0) {
-        free(args);
-        ESP_LOGE(TAG, "Relay request for %s has no IPv4 peer", file);
-        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "No IPv4 peer");
     }
+    const char *source = NULL;
+    if (console_ipv4(request, args->ipv4, &source) != 0) {
+        free(args);
+        ESP_LOGE(TAG, "Relay request for %s failed: no IPv4 peer or DHCP station address", file);
+        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST,
+                                   "No IPv4 peer or DHCP station address");
+    }
+    ESP_LOGI(TAG, "Console IPv4 for %s: %u.%u.%u.%u (source=%s)", file,
+             (unsigned)args->ipv4[0], (unsigned)args->ipv4[1], (unsigned)args->ipv4[2],
+             (unsigned)args->ipv4[3], source);
     memcpy(args->file, file, sizeof(args->file));
     uint8_t peer[4];
     memcpy(peer, args->ipv4, sizeof(peer));
@@ -296,6 +341,11 @@ static void network_event(void *arg, esp_event_base_t base, int32_t id, void *da
     if (base == IP_EVENT && id == IP_EVENT_AP_STAIPASSIGNED) {
         ip_event_ap_staipassigned_t *event = data;
         ESP_LOGI(TAG, "DHCP assigned " IPSTR, IP2STR(&event->ip));
+        // esp_ip4_addr_t.addr is network byte order, matching the raw bytes
+        // copied from sockaddr_in.sin_addr.s_addr for the relay target.
+        station_ipv4_valid = false;
+        memcpy(station_ipv4, &event->ip.addr, sizeof(station_ipv4));
+        station_ipv4_valid = true;
     }
 }
 
