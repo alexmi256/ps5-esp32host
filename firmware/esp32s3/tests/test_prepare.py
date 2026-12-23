@@ -231,25 +231,28 @@ class PrepareTests(unittest.TestCase):
     def test_repository_overlay_sends_expected_sequence(self):
         overlay = (PROJECT / "elnino-overlay" / "payload-sender.js").read_text(
             encoding="utf-8")
-        self.assertIn("ELNINO_PAYLOAD_CHUNK_SIZE = 16 * 1024;", overlay)
-        self.assertIn("ELNINO_CONNECT_ATTEMPTS = 120;", overlay)
-        self.assertIn("ELNINO_CONNECT_DELAY_MS = 250;", overlay)
+        for forbidden in ("native_syscall", "SYSCALL", "send_network", "arena_",
+                          "malloc(", "write_buffer", "socket"):
+            self.assertNotIn(forbidden, overlay)
         self.assertIn("ELNINO_INITIAL_DELAY_MS = 10000;", overlay)
         self.assertIn("ELNINO_PAYLOAD_PAUSE_MS = 10000;", overlay)
-        self.assertIn("async function elnino_connect_elfldr(name)", overlay)
-        self.assertIn("const fd = await elnino_connect_elfldr(name);", overlay)
+        self.assertIn(
+            "await fetch('/send-payloads?file=' + encodeURIComponent(name), "
+            "{cache: 'no-store'})", overlay)
         self.assertNotIn("elnino_wait_for_elfldr", overlay)
         body = overlay[overlay.index("async function elnino_send_payloads()"):]
         initial = body.index("await elnino_sleep(ELNINO_INITIAL_DELAY_MS);")
-        hello = body.index("await elnino_send_payload('hello_world.elf');")
+        hello = body.index("await elnino_request_payload('hello_world.elf');")
         pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
-        shadow = body.index("await elnino_send_payload('shadowmountplus.elf');")
+        shadow = body.index("await elnino_request_payload('shadowmountplus.elf');")
         self.assertLess(initial, hello)
         self.assertLess(hello, pause)
         self.assertLess(pause, shadow)
-        self.assertEqual(overlay.count("await elnino_send_payload('"), 2)
-        self.assertNotIn("await elnino_send_payload('kstuff.elf');", overlay)
-        self.assertNotIn("await elnino_send_payload('nanodns.elf');", overlay)
+        self.assertNotIn("elnino_sleep", body[shadow:])
+        self.assertEqual(overlay.count("await elnino_request_payload('"), 2)
+        self.assertNotIn("/send-payloads?file=hello_world.elf", overlay)
+        self.assertNotIn("await elnino_request_payload('kstuff.elf');", overlay)
+        self.assertNotIn("await elnino_request_payload('nanodns.elf');", overlay)
         self.assertIn("kstuff is skipped for now", overlay)
         self.assertIn("nanoDNS is skipped for now", overlay)
 

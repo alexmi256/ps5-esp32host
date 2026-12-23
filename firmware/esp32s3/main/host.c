@@ -1,8 +1,10 @@
 #include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_event.h"
@@ -17,6 +19,7 @@
 #include "lwip/inet.h"
 #include "dhcpserver/dhcpserver.h"
 #include "dns.h"
+#include "payload_relay.h"
 
 static const char *TAG = "ps5_host";
 static const uint8_t HOST_IP[] = {192, 168, 4, 1};
@@ -53,6 +56,139 @@ static void dns_task(void *unused)
     }
 }
 
+typedef struct {
+    uint8_t ipv4[4];
+    char file[PS5_RELAY_MAX_FILE];
+} payload_relay_args_t;
+
+static int peer_ipv4(httpd_req_t *request, uint8_t out[4])
+{
+    int fd = httpd_req_to_sockfd(request);
+    if (fd < 0) return -1;
+    struct sockaddr_in peer;
+    socklen_t length = sizeof(peer);
+    if (getpeername(fd, (struct sockaddr *)&peer, &length) != 0 ||
+        length < sizeof(peer) || peer.sin_family != AF_INET)
+        return -1;
+    memcpy(out, &peer.sin_addr.s_addr, 4);
+    return 0;
+}
+
+static int response_status_code(const char *data, size_t length)
+{
+    if (length < 12 || strncmp(data, "HTTP/", 5) != 0) return -1;
+    const char *space = memchr(data, ' ', length);
+    if (!space || (size_t)(data + length - space) < 4) return -1;
+    int code = 0;
+    for (int i = 1; i <= 3; i++) {
+        if (space[i] < '0' || space[i] > '9') return -1;
+        code = code * 10 + (space[i] - '0');
+    }
+    return code;
+}
+
+static void payload_relay_task(void *context)
+{
+    payload_relay_args_t *args = context;
+    char request[256];
+    if (ps5_relay_build_request(args->file, request, sizeof(request)) != 0) {
+        ESP_LOGE(TAG, "Relay request too large for %s", args->file);
+        goto done;
+    }
+    ESP_LOGI(TAG, "Relaying %s to console %u.%u.%u.%u:%d via elfldr ?uri=",
+             args->file, (unsigned)args->ipv4[0], (unsigned)args->ipv4[1],
+             (unsigned)args->ipv4[2], (unsigned)args->ipv4[3], PS5_RELAY_PORT);
+
+    int fd = -1;
+    int last_errno = 0;
+    for (int attempt = 1; attempt <= 40; attempt++) {
+        fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (fd < 0) {
+            last_errno = errno;
+        } else {
+            struct sockaddr_in target = {0};
+            target.sin_family = AF_INET;
+            target.sin_port = htons(PS5_RELAY_PORT);
+            memcpy(&target.sin_addr.s_addr, args->ipv4, 4);
+            if (connect(fd, (struct sockaddr *)&target, sizeof(target)) == 0) {
+                ESP_LOGI(TAG, "Relay connected to elfldr for %s (attempt %d)",
+                         args->file, attempt);
+                break;
+            }
+            last_errno = errno;
+            close(fd);
+            fd = -1;
+        }
+        if (attempt % 10 == 0)
+            ESP_LOGI(TAG, "Still waiting for elfldr on port %d (%d/40)...", PS5_RELAY_PORT, attempt);
+        if (attempt < 40) vTaskDelay(pdMS_TO_TICKS(250));
+    }
+    if (fd < 0) {
+        ESP_LOGE(TAG, "Relay could not connect to elfldr for %s after 40 attempts: errno=%d",
+                 args->file, last_errno);
+        goto done;
+    }
+
+    size_t request_length = strlen(request);
+    int sent = send(fd, request, request_length, 0);
+    if (sent != (int)request_length) {
+        ESP_LOGE(TAG, "Relay send failed for %s: sent=%d errno=%d",
+                 args->file, sent, errno);
+        close(fd);
+        goto done;
+    }
+
+    struct timeval timeout = {.tv_sec = 18, .tv_usec = 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    char response[512];
+    size_t total = 0;
+    int status = -1;
+    for (;;) {
+        int got = recv(fd, response, sizeof(response), 0);
+        if (got <= 0) break;
+        if (total == 0) status = response_status_code(response, (size_t)got);
+        total += (size_t)got;
+    }
+    ESP_LOGI(TAG, "Relay finished for %s: HTTP status=%d bytes=%u errno=%d",
+             args->file, status, (unsigned)total, errno);
+    close(fd);
+
+done:
+    free(args);
+    vTaskDelete(NULL);
+}
+
+static esp_err_t handle_send_payloads(httpd_req_t *request)
+{
+    char file[PS5_RELAY_MAX_FILE] = {0};
+    if (ps5_relay_extract_file(request->uri, file, sizeof(file)) != 0) {
+        ESP_LOGW(TAG, "Rejected relay request: %s", request->uri);
+        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "Invalid payload file");
+    }
+    payload_relay_args_t *args = calloc(1, sizeof(*args));
+    if (!args)
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+    if (peer_ipv4(request, args->ipv4) != 0) {
+        free(args);
+        ESP_LOGE(TAG, "Relay request for %s has no IPv4 peer", file);
+        return httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "No IPv4 peer");
+    }
+    memcpy(args->file, file, sizeof(args->file));
+    uint8_t peer[4];
+    memcpy(peer, args->ipv4, sizeof(peer));
+    if (xTaskCreate(payload_relay_task, "payload_relay", 4096, args, 5, NULL) != pdPASS) {
+        free(args);
+        ESP_LOGE(TAG, "Failed to start relay task for %s", file);
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Relay task failed");
+    }
+    ESP_LOGI(TAG, "Queued payload relay for %s from %u.%u.%u.%u", file,
+             (unsigned)peer[0], (unsigned)peer[1], (unsigned)peer[2], (unsigned)peer[3]);
+    char body[64];
+    snprintf(body, sizeof(body), "{\"queued\":\"%s\"}", file);
+    httpd_resp_set_type(request, "application/json");
+    return httpd_resp_sendstr(request, body);
+}
+
 static const char *content_type(const char *path)
 {
     const char *extension = strrchr(path, '.');
@@ -72,6 +208,9 @@ static esp_err_t serve_file(httpd_req_t *request)
     memcpy(uri, request->uri, length);
     uri[length] = 0;
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    if (!strncmp(request->uri, "/send-payloads", 14) &&
+        (request->uri[14] == '?' || request->uri[14] == '\0'))
+        return handle_send_payloads(request);
     if (!strcmp(uri, "/document") || !strncmp(uri, "/document/", 10)) {
         httpd_resp_set_status(request, "302 Found");
         httpd_resp_set_hdr(request, "Location", "/");
