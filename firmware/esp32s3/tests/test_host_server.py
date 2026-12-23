@@ -35,9 +35,8 @@ class HostServerTests(unittest.TestCase):
 
     def test_payload_route_uses_content_length_helper_before_chunked_stream(self):
         serve = function_body(self.source, "serve_file")
-        payload_route = serve.index('strncmp(relative, "/payloads/", 10)')
+        payload_route = serve.index("serve_payload_file(request, file, uri)")
         chunk_stream = serve.index("httpd_resp_send_chunk")
-        self.assertIn("serve_payload_file(request, file, uri)", serve)
         self.assertLess(payload_route, chunk_stream)
 
     def test_site_assets_still_stream_chunked(self):
