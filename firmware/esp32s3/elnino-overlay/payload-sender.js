@@ -7,6 +7,7 @@
 const ELNINO_ELF_PORT = 9021;
 const ELNINO_CONNECT_ATTEMPTS = 120;
 const ELNINO_CONNECT_DELAY_MS = 250;
+const ELNINO_INITIAL_DELAY_MS = 10000;
 const ELNINO_PAYLOAD_CHUNK_SIZE = 16 * 1024;
 const ELNINO_PAYLOAD_PAUSE_MS = 10000;
 
@@ -56,22 +57,24 @@ function elnino_open_elfldr_socket() {
   }
 }
 
-async function elnino_wait_for_elfldr() {
-  logger.info(`Waiting for elfldr on 127.0.0.1:${ELNINO_ELF_PORT}...`);
+// Retries connecting to elfldr and returns the connected fd for the whole
+// payload stream. Each retry opens a fresh socket; failed attempts are closed
+// immediately, and no empty readiness probe connection is made.
+async function elnino_connect_elfldr(name) {
+  logger.info(`Waiting for elfldr on 127.0.0.1:${ELNINO_ELF_PORT} for ${name}...`);
 
   let lastError = null;
   for (let attempt = 1; attempt <= ELNINO_CONNECT_ATTEMPTS; attempt++) {
-    let fd = null;
     try {
-      fd = elnino_open_elfldr_socket();
+      const fd = elnino_open_elfldr_socket();
+      if (fd !== null) {
+        logger.info(
+          `Connected to elfldr on 127.0.0.1:${ELNINO_ELF_PORT} for ${name} (attempt ${attempt}).`
+        );
+        return fd;
+      }
     } catch (error) {
       lastError = error;
-    }
-
-    if (fd !== null) {
-      native_syscall(SYSCALL.close, [fd]);
-      logger.info(`elfldr is ready on 127.0.0.1:${ELNINO_ELF_PORT} (attempt ${attempt}).`);
-      return true;
     }
 
     if (attempt % 20 === 0) {
@@ -83,11 +86,10 @@ async function elnino_wait_for_elfldr() {
   }
 
   const detail = lastError ? `: ${elnino_error_text(lastError)}` : '';
-  logger.error(
-    `Timed out waiting for elfldr on 127.0.0.1:${ELNINO_ELF_PORT} after ` +
+  throw new Error(
+    `Timed out waiting for elfldr on 127.0.0.1:${ELNINO_ELF_PORT} for ${name} after ` +
     `${ELNINO_CONNECT_ATTEMPTS} attempts${detail}.`
   );
-  return false;
 }
 
 async function elnino_fetch_payload(name) {
@@ -115,10 +117,7 @@ async function elnino_send_payload(name) {
   const bytes = await elnino_fetch_payload(name);
 
   logger.info(`Sending ${name} (${bytes.length} bytes) to elfldr...`);
-  const fd = elnino_open_elfldr_socket();
-  if (fd === null) {
-    throw new Error(`Could not connect to elfldr on 127.0.0.1:${ELNINO_ELF_PORT} for ${name}`);
-  }
+  const fd = await elnino_connect_elfldr(name);
 
   let sentTotal = 0;
   try {
@@ -156,20 +155,28 @@ async function elnino_send_payload(name) {
 async function elnino_send_payloads() {
   logger.info('Automatic payload sender starting.');
   try {
-    const ready = await elnino_wait_for_elfldr();
-    if (!ready) {
-      logger.error('Aborting automatic payload sender: elfldr did not become ready.');
-      return;
-    }
+    // Let elfldr and the console settle after jailbreak success before making
+    // any loopback connection or starting a payload transfer.
+    logger.info(
+      `Waiting ${ELNINO_INITIAL_DELAY_MS / 1000} seconds after jailbreak success before contacting elfldr...`
+    );
+    await elnino_sleep(ELNINO_INITIAL_DELAY_MS);
+
+    // kstuff is skipped for now: the pinned Fenix46/kstuff-ng-14.23 fork's
+    // FPKG profile table covers 14.00, 14.10 and 14.23 only (no 14.20
+    // profile), and loading it on 14.20 triggered CE-108262-9 / low-memory
+    // system errors. Re-enable it once a build with a 14.20 profile is tested.
 
     // nanoDNS is skipped for now: nanoDNS 0.4 only declares support through
-    // 13.60. Add `await elnino_send_payload('nanodns.elf')` here when upstream
-    // supports the 14.x range this chain targets.
+    // 13.60. Re-enable it when upstream supports the 14.x range this chain
+    // targets.
 
+    // Diagnostic 14.20 sequence: hello-world test payload then ShadowMountPlus
+    // (which declares support for 14.00-14.42), with a 10-second pause.
     try {
-      await elnino_send_payload('kstuff.elf');
+      await elnino_send_payload('hello_world.elf');
     } catch (error) {
-      logger.error(`Failed to send kstuff.elf: ${elnino_error_text(error)}`);
+      logger.error(`Failed to send hello_world.elf: ${elnino_error_text(error)}`);
     }
 
     logger.info(`Pausing ${ELNINO_PAYLOAD_PAUSE_MS / 1000} seconds before the next payload...`);
