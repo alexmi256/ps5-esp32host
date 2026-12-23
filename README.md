@@ -122,7 +122,11 @@ removed after it caused CE-108262-9. `/send-payloads?file=<name>` can also be
 called manually for diagnostics: the query parser accepts percent-encoded values
 and ignores extra parameters, enforces the exact bundled filename allowlist, and
 relays to the requesting IPv4 peer or, if that cannot be determined, the last
-DHCP-assigned station IP. Error responses (HTTP 400/500) include the reason in
+DHCP-assigned station IP. Payload ELFs under `/payloads/` are served with an
+explicit `Content-Length` from a PSRAM buffer because elfldr's HTTP URI client
+requires `Content-Length` (chunked responses fail silently in elfldr); this is
+the fix after the no-op relay test where the board queued the payload but
+nothing ran on the console. Site assets remain chunked. Error responses (HTTP 400/500) include the reason in
 the body, and the overlay logs the response body on failure.
 `kstuff.elf` is skipped for now because the pinned
 Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (its table covers 14.00,

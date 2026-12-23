@@ -89,6 +89,10 @@ diagnostic build for 14.20, is new/experimental and needs a real-console run.
 The `/send-payloads` endpoint can be called manually for diagnostics and returns
 the specific failure reason in its 400/500 response body; it falls back to the
 last DHCP-assigned station IP when the requesting peer address is unavailable.
+Payload ELFs under `/payloads/` are served with an explicit `Content-Length`
+from a PSRAM buffer because elfldr's HTTP URI loader requires `Content-Length`;
+chunked responses fail silently in elfldr (the earlier relay queued the payload
+but nothing ran on the console). Site assets remain chunked.
 
 A computer on the same board Wi-Fi can check `http://192.168.4.1/status`.
 `nslookup manuals.playstation.net 192.168.4.1` should return 192.168.4.1.

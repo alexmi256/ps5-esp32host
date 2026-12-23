@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_https_server.h"
 #include "esp_log.h"
@@ -245,6 +246,44 @@ static const char *content_type(const char *path)
     return "application/octet-stream";
 }
 
+// elfldr's HTTP URI client requires a Content-Length response header and
+// ignores/errors on chunked responses, so payloads are sent in one response
+// from a PSRAM buffer while site assets stay chunk-streamed.
+static esp_err_t serve_payload_file(httpd_req_t *request, FILE *file, const char *uri)
+{
+    if (fseek(file, 0, SEEK_END) != 0) {
+        fclose(file);
+        ESP_LOGE(TAG, "GET %s failed: seek", uri);
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Read failed");
+    }
+    long size = ftell(file);
+    if (size <= 0 || fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        ESP_LOGE(TAG, "GET %s failed: size=%ld", uri, size);
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Read failed");
+    }
+    char *buffer = heap_caps_malloc((size_t)size, MALLOC_CAP_SPIRAM);
+    if (!buffer) buffer = malloc((size_t)size);
+    if (!buffer) {
+        fclose(file);
+        ESP_LOGE(TAG, "GET %s failed: out of memory for %ld bytes", uri, size);
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+    }
+    size_t got = fread(buffer, 1, (size_t)size, file);
+    int read_error = ferror(file);
+    fclose(file);
+    if (read_error || got != (size_t)size) {
+        free(buffer);
+        ESP_LOGE(TAG, "GET %s failed: read %u of %ld bytes", uri, (unsigned)got, size);
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Read failed");
+    }
+    ESP_LOGI(TAG, "GET %s (Content-Length %ld from PSRAM)", uri, size);
+    httpd_resp_set_type(request, "application/octet-stream");
+    esp_err_t result = httpd_resp_send(request, buffer, (size_t)size);
+    free(buffer);
+    return result;
+}
+
 static esp_err_t serve_file(httpd_req_t *request)
 {
     char uri[192];
@@ -283,6 +322,8 @@ static esp_err_t serve_file(httpd_req_t *request)
     snprintf(path, sizeof(path), "/web%s", relative);
     FILE *file = fopen(path, "rb");
     if (!file) return httpd_resp_send_err(request, HTTPD_404_NOT_FOUND, "File not found");
+    if (!strncmp(relative, "/payloads/", 10))
+        return serve_payload_file(request, file, uri);
     httpd_resp_set_type(request, content_type(path));
     ESP_LOGI(TAG, "GET %s", uri);
     char *buffer = malloc(8192);
