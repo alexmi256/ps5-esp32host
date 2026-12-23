@@ -16,14 +16,14 @@
     {
       "file": "kstuff.elf",
       "label": "kstuff-ng",
-      "repo": "EchoStretch/kstuff-ng",
-      "tag": "v1.05",
+      "repo": "alexmi256/kstuff-ng-14.23",
+      "tag": "14.23-no-tf-0c9b149",
       "asset": "kstuff.elf",
-      "published_at": "2026-12-16T07:09:44Z",
-      "release_url": "https://github.com/EchoStretch/kstuff-ng/releases/tag/v1.05",
-      "url": "https://github.com/EchoStretch/kstuff-ng/releases/download/v1.05/kstuff.elf",
-      "size": 2004280,
-      "sha256": "9eaf97eb17fe570ae8d30d553ff4b980252304ee06826070a5c565245e20bdcf",
+      "published_at": "2026-12-23T14:16:12Z",
+      "release_url": "https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/14.23-no-tf-0c9b149",
+      "url": "https://github.com/alexmi256/kstuff-ng-14.23/releases/download/14.23-no-tf-0c9b149/kstuff.elf",
+      "size": 2063016,
+      "sha256": "a04e73cb78df6c55d151b06fdea31a8a429bdc21fe6fdbb3faca4a529b53637f",
       "upstream_sha256": true
     },
     {
@@ -42,10 +42,10 @@
       "archive_sha256": "14091b0d8b5cf50b25fe150f6f2735636f769dd9d2513408829121692fa9a14c"
     }
   ],
-  "generated_at": "2026-12-23T13:31:07Z",
+  "generated_at": "2026-12-23T14:17:25Z",
   "site_partition_bytes": 13565952,
   "static_bytes": 2133290,
-  "payload_bytes": 5779752,
+  "payload_bytes": 5838488,
   "elnino_commit": "34bfec132ba5f9b212c2be34befdbd00964e2428",
-  "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta13-elnino-34bfec1"
+  "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta13-elnino-34bfec1"
 }
