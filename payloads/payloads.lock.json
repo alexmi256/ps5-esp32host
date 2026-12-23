@@ -23,7 +23,7 @@
       "release_url": "https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/14.23-no-tf-0c9b149",
       "url": "https://github.com/alexmi256/kstuff-ng-14.23/releases/download/14.23-no-tf-0c9b149/kstuff.elf",
       "size": 2063016,
-      "sha256": "a04e73cb78df6c55d151b06fdea31a8a429bdc21fe6fdbb3faca4a529b53637f",
+      "sha256": "a45855725127059adfc380d135bcb8de37025ac073d1829c533e7c8de77f8ef3",
       "upstream_sha256": true
     },
     {
@@ -42,7 +42,7 @@
       "archive_sha256": "14091b0d8b5cf50b25fe150f6f2735636f769dd9d2513408829121692fa9a14c"
     }
   ],
-  "generated_at": "2026-12-23T14:17:25Z",
+  "generated_at": "2026-12-23T14:30:37Z",
   "site_partition_bytes": 13565952,
   "static_bytes": 2133290,
   "payload_bytes": 5838488,
