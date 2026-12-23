@@ -6,7 +6,10 @@ An ESP-IDF **v5.4.2** project for the **ESP32-S3-WROOM-1 N16R8**.
 - Built-in DHCP gives clients an IP, gateway, subnet mask, lease and local DNS.
 - DNS maps manuals.playstation.net and ps5.host to 192.168.4.1.
 - HTTP and HTTPS serve the same read-only SPIFFS site; guide paths redirect to /.
-- Large ELF files are streamed in 8 KiB chunks, not loaded into board RAM whole.
+- Payload ELFs under `/payloads/` are served with an explicit `Content-Length`
+  from a PSRAM buffer because elfldr's HTTP URI client requires
+  `Content-Length` (chunked responses fail silently in elfldr). Site assets
+  remain streamed in 8 KiB chunks.
 - Dual-chain image: Relapse (7.00–13.60) and ElNino (14.00, 14.10, 14.20,
   14.22, 14.23). The root page redirects 14.x consoles automatically to
   `/elnino/`.
@@ -34,7 +37,12 @@ syscall/arena calls (that path was removed after CE-108262-9).
 accepts percent-encoded filenames and extra query parameters, enforces the exact
 bundled payload allowlist, and relays to the requesting IPv4 peer or the last
 DHCP-assigned station IP. 400/500 responses include the failure reason in the
-body, which the overlay logs on non-OK responses.
+body, which the overlay logs on non-OK responses. Payload ELFs under
+`/payloads/` are served with an explicit `Content-Length` from a PSRAM buffer
+(single `httpd_resp_send`) because elfldr's URI HTTP loader requires
+`Content-Length`; chunked responses are rejected silently by elfldr, which is
+why the relay previously queued but no payload ran. Browser site assets remain
+streamed chunked.
 `kstuff.elf` is skipped for now because the pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table
 covers 14.00, 14.10 and 14.23 only (no 14.20 profile), and loading it on 14.20
 triggered CE-108262-9 / low-memory errors; `nanodns.elf` is skipped because
