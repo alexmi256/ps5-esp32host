@@ -16,10 +16,11 @@ An ESP-IDF **v5.4.2** project for the **ESP32-S3-WROOM-1 N16R8**.
 - On Relapse, the PS5-side R2 flow runs kstuff, then Shadow Mount Plus.
 - On ElNino, after jailbreak success the staged overlay sender waits 15
   seconds for `elfldr` and the console to settle, fetches same-origin
-  `/send-payloads?file=kstuff.elf`, pauses 10 seconds, then fetches
-  `/send-payloads?file=shadowmountplus.elf`; the board relays each file to
-  elfldr via its HTTP `?uri=` loader. `hello_world.elf` remains bundled for
-  manual diagnostics and is not auto-sent (new/experimental).
+  `/send-payloads?file=kstuff.elf`, polls `/relay-status` until that relay is
+  `done` or `error`, pauses 10 seconds, then fetches
+  `/send-payloads?file=shadowmountplus.elf` and polls its status too; the
+  board relays each file to elfldr via its HTTP `?uri=` loader. `hello_world.elf`
+  remains bundled for manual diagnostics and is not auto-sent (new/experimental).
 - No upload manager, upstream connection, NAT, OTA, or Linux services.
 
 The ElNino chain comes from [BreadJS/elnino](https://github.com/BreadJS/elnino)
@@ -28,28 +29,50 @@ ElNino supports 14.00, 14.10, 14.20, 14.22 and 14.23 here; other 14.x versions
 land on ElNino's unsupported page. On ElNino, 14.x payload delivery is now
 automatic (new/experimental): after the chain succeeds, a repo-owned overlay
 sender waits 15 seconds for `elfldr` and the console to settle, fetches
-`/send-payloads?file=kstuff.elf` from the board, pauses 10 seconds, and fetches
-`/send-payloads?file=shadowmountplus.elf`. The board issues elfldr's
-`GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's DHCP IP
-on port 9021 so the page makes no post-boot native syscall/arena calls (that
-path was removed after CE-108262-9). `/send-payloads?file=<name>` is also
+`/send-payloads?file=kstuff.elf` from the board, polls `/relay-status` until
+that relay reports `done` or `error` (elfldr download/spawn complete), pauses
+10 seconds, and only then fetches `/send-payloads?file=shadowmountplus.elf`
+(polling its relay status too, with no trailing pause). The board issues
+elfldr's `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's
+DHCP IP on port 9021 so the page makes no post-boot native syscall/arena calls
+(that path was removed after CE-108262-9). `/send-payloads?file=<name>` is also
 available for manual/diagnostic calls; it accepts percent-encoded filenames and
-extra query parameters, enforces the exact bundled payload allowlist, and
-relays to the requesting IPv4 peer or the last DHCP-assigned station IP. 400/500
-responses include the failure reason in the body, which the overlay logs on
-non-OK responses. Payload ELFs under `/payloads/` are served with an explicit
+extra query parameters, enforces the exact bundled payload allowlist, returns
+HTTP 409 while another relay is running, and relays to the requesting IPv4 peer
+or the last DHCP-assigned station IP. 400/500 responses include the failure
+reason in the body, which the overlay logs on non-OK responses. `/relay-status`
+returns JSON diagnostics for the current job (`file`, `state`, `connected`,
+elfldr HTTP `status`, drained `bytes`, `detail`) and returns 200 with state
+`idle` before any job. Payload ELFs under `/payloads/` are served with an explicit
 `Content-Length` from a PSRAM buffer (single `httpd_resp_send`) because elfldr's
 URI HTTP loader requires `Content-Length`; chunked responses are rejected
 silently by elfldr, which is why the relay previously queued but no payload ran.
 Browser site assets remain streamed chunked.
 The bundled `kstuff.elf` is ElKerninoStuff `v0.1.1`
 (`Fenix46/kstuff-ng-14.23`); its primary target is 14.23 no-TF and its FPKG
-profile table covers 14.00, 14.10 and 14.23 only (no 14.20 profile), so 14.20
-behavior remains experimental and ShadowMountPlus may wait if kstuff does not
-start. ShadowMountPlus 1.7beta14a declares support for 14.00–14.42. The committed
+profile table covers 14.00, 14.10 and 14.23 only (no 14.20 or 14.22 profile).
+ShadowMountPlus 1.7beta14a declares support for 14.00–14.42. The committed
 `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0) and sends a `Hello, world!` system notification.
 Validate on a real 14.x console.
+
+### 14.20 FPKG limitation (kstuff profile gap)
+
+ElKerninoStuff `v0.1.1` (`Fenix46/kstuff-ng-14.23`) includes core/shellcore
+14.20 offsets, but its FPKG profile table has entries only for 14.00, 14.10
+and 14.23 (there is no 14.20 or 14.22 FPKG profile). On 14.20,
+`fpkg_patch_firmware_supported(0x14200000)` finds no profile: kstuff logs
+`FPKG patch does not support system firmware 0x14200000`, notifies "FPKG patch
+installation failed. FPKG is disabled.", and leaves FPKG patching off. FPKG
+installation can still appear to work, but launching installed FPKGs fails
+because the fake-package verification/mount patches are disabled.
+ShadowMountPlus itself runs, and its mount/install/scanner logic is
+firmware-agnostic; this is a kstuff 14.20 profile gap, not a ShadowMountPlus
+14.23 issue. Fixing it needs an upstream 14.20 FPKG profile from
+Fenix46/BreadJS, or a 14.23 console; do not guess or synthesize a profile. Also
+note kstuff-lite v1.11 only declares support for 1.00–13.60, and
+ShadowMountPlus's kstuff auto-pause sysentvec table stops at 13.20, so
+auto-pause is unsupported on 14.x (non-launch-blocking).
 
 See [FLASHING.md](FLASHING.md) for programming a release and connecting the PS5.
 
@@ -166,21 +189,26 @@ break the board's User's Guide redirect. Its release notes list PS5
 
 The ElNino chain is hosted from `/elnino/` alongside its `elfldr.elf`. After
 jailbreak success, the staged overlay sender waits 15 seconds for `elfldr` and
-the console to settle, then fetches `/send-payloads?file=kstuff.elf` from
-the board, pauses 10 seconds, and fetches
-`/send-payloads?file=shadowmountplus.elf`. For each request the board issues
-elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's
-DHCP IP on port 9021, using `pipe=0` so the spawned payload does not inherit
-elfldr's client connection. The overlay has no post-boot native syscall or
-arena code; that path was removed after CE-108262-9. The
-`/send-payloads?file=<name>` endpoint can also be called manually for
-diagnostics (it accepts percent-encoded filenames and extra query parameters,
-relays to the requesting IPv4 peer or the last DHCP-assigned station IP, and
-includes the failure reason in 400/500 response bodies). `hello_world.elf`
-remains bundled for manual diagnostics and is not auto-sent. This sender is
-new and experimental and needs a real-console run. ShadowMountPlus 1.7beta14a
-declares support for 14.00–14.42, and the committed `hello_world.elf` test
-payload comes from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
+the console to settle, then fetches `/send-payloads?file=kstuff.elf` from the
+board and polls `/relay-status` until the relay reports `done` or `error`
+(elfldr download/spawn complete); only then does it pause 10 seconds and fetch
+`/send-payloads?file=shadowmountplus.elf`, polling its relay status too (with
+no trailing pause). For each request the board issues elfldr
+`GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's DHCP IP
+on port 9021, using `pipe=0` so the spawned payload does not inherit elfldr's
+client connection. The overlay has no post-boot native syscall or arena code;
+that path was removed after CE-108262-9. The `/send-payloads?file=<name>`
+endpoint can also be called manually for diagnostics (it accepts percent-encoded
+filenames and extra query parameters, relays to the requesting IPv4 peer or the
+last DHCP-assigned station IP, returns HTTP 409 while another relay is running,
+and includes the failure reason in 400/500 response bodies). `/relay-status`
+returns JSON diagnostics for the current job (`file`, `state`, `connected`,
+elfldr HTTP `status`, drained `bytes`, `detail`) and returns 200 with state
+`idle` before any job. `hello_world.elf` remains bundled for manual diagnostics
+and is not auto-sent. This sender is new and experimental and needs a
+real-console run. ShadowMountPlus 1.7beta14a declares support for 14.00–14.42,
+and the committed `hello_world.elf` test payload comes from `ps5-payload-sdk`
+`samples/hello_world` (GPL-3.0).
 
 Generated site, certificate keys, SDK config, build products and packages are
 Git-ignored.
@@ -201,8 +229,8 @@ so the same set is never published twice unless **force** is checked. Pushes to
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse
-to exceed 70 % of it; the current combined staged set uses 7,987,061 bytes
-(about 7.62 MiB: 5.47 MiB of upstream payloads plus 2.14 MiB of committed
+to exceed 70 % of it; the current combined staged set uses 7,989,250 bytes
+(about 7.62 MiB: 5.47 MiB of upstream payloads plus 2.15 MiB of committed
 site, exploit, hello_world and ElNino files; 84.1 % of that 70 % budget).
 Moving past that limit means shrinking a payload, dropping one, or changing
 `partitions.csv` and the app partition size together.
@@ -245,17 +273,20 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) adds support for a new 
 
 ElNino 14.x payload delivery is automatic and experimental: the staged overlay
 sender waits 15 seconds after success for `elfldr` and the console to settle,
-fetches `/send-payloads?file=kstuff.elf` from the board, pauses 10 seconds,
-then fetches `/send-payloads?file=shadowmountplus.elf`. The board sends elfldr
-`GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
-9021. Post-boot native syscall/arena calls were removed after CE-108262-9, and
-`/send-payloads` is available for manual/diagnostic use; it accepts
-percent-encoded filenames and extra query parameters, enforces the exact bundled
-payload allowlist, falls back from the requesting peer to the last DHCP-assigned
-station IP, and returns the failure reason in 400/500 response bodies.
-`hello_world.elf` remains bundled for manual diagnostics and is not auto-sent.
-ShadowMountPlus 1.7beta14a declares support for 14.00–14.42, and the committed
-`hello_world.elf` test payload is built from `ps5-payload-sdk`
+fetches `/send-payloads?file=kstuff.elf`, polls `/relay-status` until that relay
+reports `done` or `error`, pauses 10 seconds, then fetches
+`/send-payloads?file=shadowmountplus.elf` and polls its status too (no trailing
+pause). The board sends elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0`
+to the console IP on port 9021. Post-boot native syscall/arena calls were
+removed after CE-108262-9, and `/send-payloads` is available for manual/diagnostic
+use; it accepts percent-encoded filenames and extra query parameters, enforces
+the exact bundled payload allowlist, returns HTTP 409 while another relay is
+running, falls back from the requesting peer to the last DHCP-assigned station
+IP, and returns the failure reason in 400/500 response bodies. `/relay-status`
+returns JSON diagnostics for the current job and is 200 with state `idle` before
+any job. `hello_world.elf` remains bundled for manual diagnostics and is not
+auto-sent. ShadowMountPlus 1.7beta14a declares support for 14.00–14.42, and the
+committed `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0). Validate the sender on a real 14.x console.
 
 ## Flash layout

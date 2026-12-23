@@ -29,9 +29,9 @@
       "archive_sha256": "e655b6f8ed182b03ace65050250087ea9a1096510a6744b8d54327b159f4727a"
     }
   ],
-  "generated_at": "2026-12-23T21:22:47Z",
+  "generated_at": "2026-12-23T22:25:21Z",
   "site_partition_bytes": 13565952,
-  "static_bytes": 2248237,
+  "static_bytes": 2250426,
   "payload_bytes": 5738824,
   "elnino_commit": "34bfec132ba5f9b212c2be34befdbd00964e2428",
   "release_tag": "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a-elnino-34bfec1"

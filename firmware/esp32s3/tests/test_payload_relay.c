@@ -102,6 +102,60 @@ int main(void)
                                    strlen(expected_hello)) == -1);
     assert(ps5_relay_build_request("hello_world.elf", NULL, 0) == -1);
     assert(ps5_relay_build_request(NULL, request, sizeof(request)) == -1);
-    puts("Payload relay query validation and elfldr ?uri= request checks passed.");
+
+    const char *fragmented = "HTTP/1.1 200 OK\r\n\r\nspawned";
+    assert(ps5_relay_parse_http_status(fragmented, 3) == -1);
+    assert(ps5_relay_parse_http_status(fragmented, 11) == -1);
+    assert(ps5_relay_parse_http_status(fragmented, strlen(fragmented)) == 200);
+    const char *status_503 = "HTTP/1.1 503 Service Unavailable\r\n";
+    assert(ps5_relay_parse_http_status(status_503, strlen(status_503)) == 503);
+    assert(ps5_relay_parse_http_status("junk", 4) == -1);
+    assert(ps5_relay_parse_http_status(NULL, 0) == -1);
+
+    ps5_relay_status_t status = {0};
+    snprintf(status.file, sizeof(status.file), "%s", "kstuff.elf");
+    snprintf(status.state, sizeof(status.state), "%s", "idle");
+    status.status = -1;
+    char json[256];
+    assert(ps5_relay_status_json(&status, json, sizeof(json)) == 0);
+    assert(strcmp(json,
+                  "{\"file\":\"kstuff.elf\",\"state\":\"idle\",\"connected\":false,"
+                  "\"status\":-1,\"bytes\":0,\"detail\":\"\"}") == 0);
+
+    snprintf(status.state, sizeof(status.state), "%s", "done");
+    status.connected = true;
+    status.status = 200;
+    status.bytes = 2071064;
+    snprintf(status.detail, sizeof(status.detail), "%s", "ok");
+    assert(ps5_relay_status_json(&status, json, sizeof(json)) == 0);
+    assert(strcmp(json,
+                  "{\"file\":\"kstuff.elf\",\"state\":\"done\",\"connected\":true,"
+                  "\"status\":200,\"bytes\":2071064,\"detail\":\"ok\"}") == 0);
+
+    snprintf(status.detail, sizeof(status.detail), "%s", "a\"b\n\\c");
+    assert(ps5_relay_status_json(&status, json, sizeof(json)) == 0);
+    assert(strstr(json, "\"detail\":\"a\\\"b\\n\\\\c\"") != NULL);
+    assert(ps5_relay_status_json(&status, json, 16) == -1);
+    assert(ps5_relay_status_json(NULL, json, sizeof(json)) == -1);
+    assert(ps5_relay_status_json(&status, NULL, sizeof(json)) == -1);
+    snprintf(status.state, sizeof(status.state), "%s", "bogus");
+    assert(ps5_relay_status_json(&status, json, sizeof(json)) == -1);
+    snprintf(status.state, sizeof(status.state), "%s", "error");
+
+    char detail[64];
+    const char *body_ok = "HTTP/1.1 200 OK\r\n\r\nspawned";
+    assert(ps5_relay_response_find_error(body_ok, strlen(body_ok), detail,
+                                         sizeof(detail)) == 0);
+    const char *body_elfldr = "HTTP/1.1 200 OK\r\n\r\n[elfldr.elf] Error: bad uri";
+    assert(ps5_relay_response_find_error(body_elfldr, strlen(body_elfldr), detail,
+                                         sizeof(detail)) == 1);
+    assert(strcmp(detail, "[elfldr.elf] Error") == 0);
+    const char *body_uri = "HTTP/1.1 200 OK\r\n\r\nError reading URI payload";
+    assert(ps5_relay_response_find_error(body_uri, strlen(body_uri), detail,
+                                         sizeof(detail)) == 1);
+    assert(strcmp(detail, "Error reading URI payload") == 0);
+    assert(ps5_relay_response_find_error(NULL, 0, detail, sizeof(detail)) == 0);
+
+    puts("Payload relay query validation, status JSON and elfldr error checks passed.");
     return 0;
 }

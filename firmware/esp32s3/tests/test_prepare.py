@@ -234,20 +234,32 @@ class PrepareTests(unittest.TestCase):
             self.assertNotIn(forbidden, overlay)
         self.assertIn("ELNINO_INITIAL_DELAY_MS = 15000;", overlay)
         self.assertIn("ELNINO_PAYLOAD_PAUSE_MS = 10000;", overlay)
+        self.assertIn("ELNINO_RELAY_POLL_INTERVAL_MS = 1000;", overlay)
+        self.assertIn("ELNINO_RELAY_POLL_TIMEOUT_MS = 60000;", overlay)
         self.assertIn(
             "await fetch('/send-payloads?file=' + encodeURIComponent(name), "
             "{cache: 'no-store'})", overlay)
+        self.assertIn("'/relay-status?file=' + encodeURIComponent(name)", overlay)
+        self.assertIn("status.file === name", overlay)
+        self.assertIn("status.state === 'done' || status.state === 'error'", overlay)
         self.assertNotIn("elnino_wait_for_elfldr", overlay)
         body = overlay[overlay.index("async function elnino_send_payloads()"):]
         initial = body.index("await elnino_sleep(ELNINO_INITIAL_DELAY_MS);")
         kstuff = body.index("await elnino_request_payload('kstuff.elf');")
+        kstuff_done = body.index("await elnino_wait_for_relay('kstuff.elf');")
         pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
         shadow = body.index("await elnino_request_payload('shadowmountplus.elf');")
+        shadow_done = body.index("await elnino_wait_for_relay('shadowmountplus.elf');")
         self.assertLess(initial, kstuff)
-        self.assertLess(kstuff, pause)
+        self.assertLess(kstuff, kstuff_done)
+        self.assertLess(kstuff_done, pause)
         self.assertLess(pause, shadow)
+        self.assertLess(shadow, shadow_done)
         self.assertNotIn("elnino_sleep", body[shadow:])
         self.assertEqual(overlay.count("await elnino_request_payload('"), 2)
+        self.assertLess(
+            overlay.index("elnino_request_payload('kstuff.elf')"),
+            overlay.index("elnino_request_payload('shadowmountplus.elf')"))
         self.assertNotIn("hello_world.elf", overlay)
         self.assertNotIn("nanodns", overlay.lower())
         self.assertIn("await response.text()", overlay)
