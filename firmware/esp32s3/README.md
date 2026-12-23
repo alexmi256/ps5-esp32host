@@ -12,9 +12,11 @@ An ESP-IDF **v5.4.2** project for the **ESP32-S3-WROOM-1 N16R8**.
   `/elnino/`.
 - On Relapse, the PS5-side R2 flow runs nanoDNS, Shadow Mount Plus, then kstuff.
 - On ElNino, after jailbreak success the staged overlay sender waits 10
-  seconds for `elfldr` and the console to settle, sends `hello_world.elf`,
-  pauses 10 seconds, then sends ShadowMountPlus; kstuff and nanoDNS are skipped
-  for now (diagnostic 14.20 build, new/experimental).
+  seconds for `elfldr` and the console to settle, fetches same-origin
+  `/send-payloads?file=hello_world.elf`, pauses 10 seconds, then fetches
+  `/send-payloads?file=shadowmountplus.elf`; the board relays each file to
+  elfldr via its HTTP `?uri=` loader. kstuff and nanoDNS are skipped for now
+  (diagnostic 14.20 build, new/experimental).
 - No upload manager, upstream connection, NAT, OTA, or Linux services.
 
 The ElNino chain comes from [BreadJS/elnino](https://github.com/BreadJS/elnino)
@@ -23,9 +25,13 @@ ElNino supports 14.00, 14.10, 14.20, 14.22 and 14.23 here; other 14.x versions
 land on ElNino's unsupported page. On ElNino, 14.x payload delivery is now
 automatic (new/experimental diagnostic 14.20 build): after the chain succeeds,
 a repo-owned overlay sender waits 10 seconds for `elfldr` and the console to
-settle, then streams `hello_world.elf`, pauses 10 seconds, and streams
-`shadowmountplus.elf` to `elfldr` on `127.0.0.1:9021`. `kstuff.elf` is skipped
-for now because the pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table
+settle, then fetches `/send-payloads?file=hello_world.elf` from the board,
+pauses 10 seconds, and fetches `/send-payloads?file=shadowmountplus.elf`. The
+board issues elfldr's `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to
+the console's DHCP IP on port 9021 so the page makes no post-boot native
+syscall/arena calls (that path was removed after CE-108262-9).
+`/send-payloads?file=<name>` is also available for manual/diagnostic calls.
+`kstuff.elf` is skipped for now because the pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table
 covers 14.00, 14.10 and 14.23 only (no 14.20 profile), and loading it on 14.20
 triggered CE-108262-9 / low-memory errors; `nanodns.elf` is skipped because
 nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.17beta13b
@@ -141,9 +147,16 @@ image can always be traced to the exact upstream versions it serves.
 
 The ElNino chain is hosted from `/elnino/` alongside its `elfldr.elf`. After
 jailbreak success, the staged overlay sender waits 10 seconds for `elfldr` and
-the console to settle, then connects to loopback `:9021` (no empty probe
-connection) and sends `hello_world.elf`, pauses 10 seconds, then sends
-`shadowmountplus.elf`; `kstuff.elf` and `nanodns.elf` are skipped for now.
+the console to settle, then fetches `/send-payloads?file=hello_world.elf` from
+the board, pauses 10 seconds, and fetches
+`/send-payloads?file=shadowmountplus.elf`. For each request the board issues
+elfldr `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console's
+DHCP IP on port 9021, using `pipe=0` so the spawned payload does not inherit
+elfldr's client connection. The overlay has no post-boot native syscall or
+arena code; that path was removed after CE-108262-9. The
+`/send-payloads?file=<name>` endpoint can also be called manually for
+diagnostics (it relays to the requesting IPv4 peer). `kstuff.elf` and
+`nanodns.elf` are skipped for now.
 kstuff is skipped because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20
 FPKG profile (its table covers 14.00, 14.10 and 14.23), and nanoDNS 0.4
 declares support only through 13.60. This sender is a diagnostic build for
@@ -170,8 +183,8 @@ so the same set is never published twice unless **force** is checked. Pushes to
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse
-to exceed 70 % of it; the current combined staged set uses 8,091,485 bytes
-(about 7.72 MiB: 5.57 MiB of upstream payloads plus 2.15 MiB of committed
+to exceed 70 % of it; the current combined staged set uses 8,087,321 bytes
+(about 7.71 MiB: 5.57 MiB of upstream payloads plus 2.15 MiB of committed
 site, exploit, hello_world and ElNino files; 85.2 % of that 70 % budget).
 Moving past that limit means shrinking a payload, dropping one, or changing
 `partitions.csv` and the app partition size together.
@@ -214,8 +227,12 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) adds support for a new 
 
 ElNino 14.x payload delivery is automatic and experimental (diagnostic 14.20
 build): the staged overlay sender waits 10 seconds after success for `elfldr`
-and the console to settle, sends `hello_world.elf`, pauses 10 seconds, then
-sends `shadowmountplus.elf` over loopback `:9021`. `kstuff.elf` is skipped for
+and the console to settle, fetches `/send-payloads?file=hello_world.elf` from
+the board, pauses 10 seconds, then fetches
+`/send-payloads?file=shadowmountplus.elf`. The board sends elfldr
+`GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
+9021. Post-boot native syscall/arena calls were removed after CE-108262-9, and
+`/send-payloads` is available for manual/diagnostic use. `kstuff.elf` is skipped for
 now because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile
 (its table covers 14.00, 14.10 and 14.23), and `nanodns.elf` is skipped because
 nanoDNS 0.4 still declares support only through 13.60. ShadowMountPlus
@@ -241,18 +258,20 @@ the serial log reports each assigned IP.
 ## Host checks
 
 Run the local check gate from the repository root; it compiles and runs the
-standalone DNS parser test, syntax-checks the Python tools, and runs the Python
-unit tests:
+standalone DNS parser and payload relay helper tests, syntax-checks the Python
+tools, and runs the Python unit tests:
 
 ```bash
 bash tools/check.sh
 ```
 
-The individual DNS test can also be run directly without a board:
+The individual tests can also be run directly without a board:
 
 ```bash
 cc -std=c11 -Wall -Wextra -Werror main/dns.c tests/test_dns.c -I main -o /tmp/test-ps5-dns
 /tmp/test-ps5-dns
+cc -std=c11 -Wall -Wextra -Werror main/payload_relay.c tests/test_payload_relay.c -I main -o /tmp/test-ps5-payload-relay
+/tmp/test-ps5-payload-relay
 ```
 
 After flashing, verify DHCP, DNS, HTTPS, complete ELF downloads and R2 on physical

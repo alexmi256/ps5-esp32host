@@ -12,6 +12,12 @@ cc -std=c11 -Wall -Wextra -Werror \
     -I firmware/esp32s3/main -o "$tmp/test-ps5-dns"
 "$tmp/test-ps5-dns"
 
+echo "==> Payload relay helper unit test"
+cc -std=c11 -Wall -Wextra -Werror \
+    firmware/esp32s3/main/payload_relay.c firmware/esp32s3/tests/test_payload_relay.c \
+    -I firmware/esp32s3/main -o "$tmp/test-ps5-payload-relay"
+"$tmp/test-ps5-payload-relay"
+
 echo "==> Python syntax check"
 for file in firmware/esp32s3/tools/*.py; do
     python3 -m py_compile "$file"
