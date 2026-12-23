@@ -5,11 +5,10 @@ Do not use this image on an ESP8266, ordinary ESP32, C3, or S3 with a different
 flash/PSRAM arrangement. This is a standalone offline host, not Linux.
 
 This is the dual-chain image. It serves **Relapse** for PS5 firmware **7.00
-through 13.60** and **ElNino** for **14.22 and 14.23** (from
-[BreadJS/elnino](https://github.com/BreadJS/elnino), pinned as a git submodule).
-The homepage routes any **14.x** console automatically to `/elnino/`. Upstream's
-work-in-progress 14.00, 14.10 and 14.20 entries are not supported here and are
-not advertised as supported; other 14.x versions land on ElNino's unsupported
+through 13.60** and **ElNino** for **14.00, 14.10, 14.20, 14.22 and 14.23**
+(from [BreadJS/elnino](https://github.com/BreadJS/elnino) by BreadJS, Ascend
+and GK1899, pinned as a git submodule). The homepage routes any **14.x** console
+automatically to `/elnino/`. Other 14.x versions land on ElNino's unsupported
 page. 14.2x payload delivery is not included in this integration: no payload
 sender exists yet, and upstream payload ranges may not cover 14.2x.
 
@@ -61,8 +60,9 @@ test may fail even when the local host works. Open **User's Guide** in Settings.
 Proceed through the self-signed certificate prompt if offered by your firmware.
 The board serves HTTPS on 443, HTTP on 80, and redirects guide document paths to
 the homepage. On Relapse (7.00–13.60), R2 sends **nanoDNS → ShadowMount Plus →
-kstuff**. On ElNino (14.22/14.23), the console redirects to `/elnino/` and the
-chain runs automatically; there is no R2 payload sender for this chain yet.
+kstuff**. On ElNino (14.00, 14.10, 14.20, 14.22 or 14.23), the console
+redirects to `/elnino/` and the chain runs automatically; there is no R2
+payload sender for this chain yet.
 
 A computer on the same board Wi-Fi can check `http://192.168.4.1/status`.
 `nslookup manuals.playstation.net 192.168.4.1` should return 192.168.4.1.
@@ -100,7 +100,7 @@ duplicates (`src/native/boot.js`, `src/native/boot.original.js`) and PoC payload
 partition budget. The pinned ElNino commit and staged file hashes go into
 `elnino.lock.json`, the same commit is recorded as `elnino_commit` in
 `payloads.lock.json`, both locks are packaged with the release, and the release
-tag includes the ElNino short commit (for example `...-elnino-510328a`).
+tag includes the ElNino short commit (for example `...-elnino-34bfec1`).
 
 Run `bash tools/check.sh` from the repository root before building. Full build
 and payload-pinning/publishing instructions are in [README.md](README.md).

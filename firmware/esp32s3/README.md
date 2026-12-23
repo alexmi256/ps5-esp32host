@@ -7,17 +7,18 @@ An ESP-IDF **v5.4.2** project for the **ESP32-S3-WROOM-1 N16R8**.
 - DNS maps manuals.playstation.net and ps5.host to 192.168.4.1.
 - HTTP and HTTPS serve the same read-only SPIFFS site; guide paths redirect to /.
 - Large ELF files are streamed in 8 KiB chunks, not loaded into board RAM whole.
-- Dual-chain image: Relapse (7.00–13.60) and ElNino (14.22/14.23). The root
-  page redirects 14.x consoles automatically to `/elnino/`.
+- Dual-chain image: Relapse (7.00–13.60) and ElNino (14.00, 14.10, 14.20,
+  14.22, 14.23). The root page redirects 14.x consoles automatically to
+  `/elnino/`.
 - On Relapse, the PS5-side R2 flow runs nanoDNS, Shadow Mount Plus, then kstuff.
 - No upload manager, upstream connection, NAT, OTA, or Linux services.
 
-The ElNino chain comes from [BreadJS/elnino](https://github.com/BreadJS/elnino),
-pinned as a git submodule in `elnino/`. Only ElNino 14.22 and 14.23 are
-supported here; upstream's work-in-progress 14.00, 14.10 and 14.20 entries are
-not advertised as supported, and other 14.x versions land on ElNino's
-unsupported page. 14.2x payload delivery is not included in this integration:
-there is no payload sender yet, and upstream payload ranges may not cover 14.2x.
+The ElNino chain comes from [BreadJS/elnino](https://github.com/BreadJS/elnino)
+(by BreadJS, Ascend and GK1899), pinned as a git submodule in `elnino/`.
+ElNino supports 14.00, 14.10, 14.20, 14.22 and 14.23 here; other 14.x versions
+land on ElNino's unsupported page. 14.2x payload delivery is not included in
+this integration: there is no payload sender yet, and upstream payload ranges
+may not cover 14.2x.
 
 See [FLASHING.md](FLASHING.md) for programming a release and connecting the PS5.
 
@@ -122,7 +123,7 @@ the payloads, stage, build, package, verify the zip and image, and upload
 Trigger it from **Actions → Build ESP32-S3 firmware → Run workflow** when a
 payload project publishes a release. The release tag enumerates the payload set
 and includes the ElNino short commit as a suffix (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta12-elnino-510328a`),
+`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta12-elnino-34bfec1`),
 so the same set is never published twice unless **force** is checked. Pushes to
 `main` that touch the firmware build a workflow artifact but do not publish.
 
@@ -138,7 +139,7 @@ automatically. For an out-of-tree build, pass its directory to tools/package.py.
 
 ## Updating ElNino (new firmware support)
 
-When [BreadJS/elnino](https://github.com/BreadJS/elnino) adds support for a new PS5 firmware (for example 14.20), bump the submodule, update the docs, and rebuild:
+When [BreadJS/elnino](https://github.com/BreadJS/elnino) adds support for a new PS5 firmware (for example 14.30), bump the submodule, update the docs, and rebuild:
 
 1. **Bump the submodule.** From the repository root, fetch upstream and check out the new commit (or track upstream's default branch), then commit the updated `elnino` gitlink:
 

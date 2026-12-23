@@ -40,10 +40,10 @@
       "upstream_sha256": false
     }
   ],
-  "generated_at": "2026-12-22T16:24:24Z",
+  "generated_at": "2026-12-23T13:22:53Z",
   "site_partition_bytes": 13565952,
-  "static_bytes": 2129905,
+  "static_bytes": 2133290,
   "payload_bytes": 5763208,
-  "elnino_commit": "510328aa07ae8ef7ecb4c20d503b25e5f686948b",
-  "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta12-elnino-510328a"
+  "elnino_commit": "34bfec132ba5f9b212c2be34befdbd00964e2428",
+  "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta12-elnino-34bfec1"
 }

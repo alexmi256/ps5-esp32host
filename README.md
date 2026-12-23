@@ -3,7 +3,7 @@
 **Supported firmware:**
 
 - **Relapse:** 7.00 through 13.60
-- **ElNino:** 14.22 and 14.23
+- **ElNino:** 14.00, 14.10, 14.20, 14.22 and 14.23
 
 A standalone Wi-Fi host for the **Relapse** and **ElNino** PS5 exploit chains,
 built for the **ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB octal PSRAM)**. The
@@ -12,15 +12,14 @@ on the PS5.
 
 The homepage inspects the PS5 browser's user agent and automatically redirects
 any **14.x** console to `/elnino/`. Relapse serves **7.00 through 13.60**;
-ElNino supports **14.22 and 14.23**. Upstream ElNino also carries work-in-progress
-entries for 14.00, 14.10 and 14.20, which are **not** supported here and are not
-advertised as supported. Other 14.x versions land on ElNino's unsupported page.
+ElNino supports **14.00, 14.10, 14.20, 14.22 and 14.23**. Other 14.x versions
+land on ElNino's unsupported page.
 
-ElNino comes from [BreadJS/elnino](https://github.com/BreadJS/elnino) and is
-pinned in this repository as a git submodule (`elnino/`, declared in
-`.gitmodules`). The exact upstream commit is recorded in the build's
-`elnino.lock.json` and `payloads.lock.json` and in the release tag, which ends
-with `-elnino-<short-sha>`.
+ElNino comes from [BreadJS/elnino](https://github.com/BreadJS/elnino) by
+BreadJS, Ascend and GK1899, and is pinned in this repository as a git
+submodule (`elnino/`, declared in `.gitmodules`). The exact upstream commit is
+recorded in the build's `elnino.lock.json` and `payloads.lock.json` and in the
+release tag, which ends with `-elnino-<short-sha>`.
 
 **14.2x payload delivery is not included in this integration:** there is no
 payload sender yet for the ElNino chain, and upstream payload ranges may not
@@ -95,12 +94,12 @@ press **R2** to send:
 2. `shadowmountplus.elf`
 3. `kstuff.elf`
 
-On ElNino firmware (14.22/14.23), the console is redirected to `/elnino/` and
-the ElNino chain runs automatically; there is no R2 payload sender for this
-chain yet. The firmware ranges describe exploit support; individual payload
-compatibility and exploit stability can vary. Hosting the page does not
-guarantee a successful exploit run. Reload or reboot the console if the
-exploit stalls or crashes.
+On ElNino firmware (14.00, 14.10, 14.20, 14.22 or 14.23), the console is
+redirected to `/elnino/` and the ElNino chain runs automatically; there is no
+R2 payload sender for this chain yet. The firmware ranges describe exploit
+support; individual payload compatibility and exploit stability can vary.
+Hosting the page does not guarantee a successful exploit run. Reload or reboot
+the console if the exploit stalls or crashes.
 
 ## What runs on the board
 
@@ -145,7 +144,7 @@ firmware → Run workflow** and leave the three tag fields empty. The run resolv
 the newest stable release of each project, downloads the ELF assets, builds the
 firmware in the ESP-IDF 5.4.2 container, verifies the package, and publishes a
 release whose tag names the payload set and the ElNino short commit (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta12-elnino-510328a`).
+`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta12-elnino-34bfec1`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
@@ -157,7 +156,7 @@ before a layout change is needed.
 
 ## Updating ElNino (new firmware support)
 
-When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new PS5 firmware (for example 14.20), update the submodule pin, the supported-version docs, and then publish a new image:
+When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new PS5 firmware (for example 14.30), update the submodule pin, the supported-version docs, and then publish a new image:
 
 1. **Bump the submodule.** Fetch upstream and check out the new commit, or track upstream's default branch, then commit the updated `elnino` gitlink in this repository:
 
@@ -173,7 +172,7 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new
 
    Staging regenerates `elnino.lock.json` with the new commit and staged file hashes, and `payloads.py` writes the same commit as `elnino_commit` in `payloads/payloads.lock.json`. The published release tag therefore ends with the new `-elnino-<short-sha>`.
 
-2. **Update the supported firmware docs.** Compare `elnino/README.md` and `elnino/src/firmware/supported.js` with the current statements in `README.md`, `firmware/esp32s3/README.md` and `firmware/esp32s3/FLASHING.md`. Once upstream marks a version supported (for example 14.20), add it to those three files; do **not** advertise versions upstream still marks work-in-progress. The root page already sends every 14.x console to `/elnino/`, and ElNino's `SUPPORTED_FIRMWARES` list gates its own page, so no router or host code change is normally needed.
+2. **Update the supported firmware docs.** Compare `elnino/README.md` and `elnino/src/firmware/supported.js` with the current statements in `README.md`, `firmware/esp32s3/README.md` and `firmware/esp32s3/FLASHING.md`. Once upstream marks a version supported (for example 14.30), add it to those three files; do **not** advertise versions upstream still marks work-in-progress. The root page already sends every 14.x console to `/elnino/`, and ElNino's `SUPPORTED_FIRMWARES` list gates its own page, so no router or host code change is normally needed.
 
 3. **Validate locally.** Run the check gate and stage the site to confirm the pruned ElNino files still fit the 70 % SPIFFS budget:
 
@@ -221,5 +220,6 @@ for staging, pruning and packaging details.
 
 This repository packages the Relapse exploit for ESP32 hosting. Original project:
 [ntfargo/Relapse-Exploit](https://github.com/ntfargo/Relapse-Exploit).
-It also bundles ElNino from [BreadJS/elnino](https://github.com/BreadJS/elnino).
+It also bundles ElNino from [BreadJS/elnino](https://github.com/BreadJS/elnino),
+by BreadJS, Ascend and GK1899.
 See [LICENSE](LICENSE).
