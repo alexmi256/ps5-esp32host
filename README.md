@@ -29,7 +29,7 @@ streams `shadowmountplus.elf`. `kstuff.elf` is currently skipped because the
 pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table only covers 14.00,
 14.10 and 14.23 (no 14.20 profile), and loading it on 14.20 triggered
 CE-108262-9 / low-memory system errors; `nanodns.elf` is skipped because
-nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.7beta13
+nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.17beta13b
 declares support for 14.00–14.42. The sender is new and still needs validation
 on a real 14.x console. The committed `hello_world.elf` test payload is built
 from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a
@@ -186,7 +186,7 @@ the newest release of each project (including ShadowMountPlus prerelease
 betas), downloads the ELF or release archive assets, builds the firmware in the
 ESP-IDF 5.4.2 container, verifies the package, and publishes a release whose tag
 names the payload set and the ElNino short commit (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta13-elnino-34bfec1`).
+`esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.17beta13b-elnino-34bfec1`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
@@ -236,7 +236,7 @@ sends `hello_world.elf`, pauses 10 seconds, then sends `shadowmountplus.elf`
 over loopback `:9021`. `kstuff.elf` is skipped for now because the pinned
 Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile (only 14.00, 14.10 and
 14.23), and `nanodns.elf` is skipped because nanoDNS 0.4 still declares support
-only through 13.60. ShadowMountPlus 1.7beta13 declares support for 14.00–14.42,
+only through 13.60. ShadowMountPlus 1.17beta13b declares support for 14.00–14.42,
 and the committed `hello_world.elf` test payload comes from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0). Validate the sender on a real 14.x console
 before treating it as stable.
