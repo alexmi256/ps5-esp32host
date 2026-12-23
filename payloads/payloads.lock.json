@@ -30,22 +30,22 @@
       "file": "shadowmountplus.elf",
       "label": "ShadowMountPlus",
       "repo": "drakmor/ShadowMountPlus",
-      "tag": "1.7beta13",
-      "asset": "ShadowMountPlus_1.7beta13.zip",
-      "published_at": "2026-12-22T16:50:10Z",
-      "release_url": "https://github.com/drakmor/ShadowMountPlus/releases/tag/1.7beta13",
-      "url": "https://github.com/drakmor/ShadowMountPlus/releases/download/1.7beta13/ShadowMountPlus_1.7beta13.zip",
+      "tag": "1.17beta13b",
+      "asset": "ShadowMountPlus_1.17beta13b.zip",
+      "published_at": "2026-12-23T17:28:46Z",
+      "release_url": "https://github.com/drakmor/ShadowMountPlus/releases/tag/1.17beta13b",
+      "url": "https://github.com/drakmor/ShadowMountPlus/releases/download/1.17beta13b/ShadowMountPlus_1.17beta13b.zip",
       "size": 3643120,
-      "sha256": "726728b27aa1954e6bc1bf5a7559da0c5c7981abc890cb517c219700ceab37cb",
+      "sha256": "ae28a25402ffa3d11edf0de835aab052d2514ac7b1a4b0a50c38ddb853b5986e",
       "upstream_sha256": false,
       "member": "shadowmountplus.elf",
-      "archive_sha256": "14091b0d8b5cf50b25fe150f6f2735636f769dd9d2513408829121692fa9a14c"
+      "archive_sha256": "2669eae40df316aead92a179d8f6213bc331a2dd155bdbaab006cef1c352c184"
     }
   ],
-  "generated_at": "2026-12-23T18:58:22Z",
+  "generated_at": "2026-12-23T19:14:56Z",
   "site_partition_bytes": 13565952,
   "static_bytes": 2252997,
   "payload_bytes": 5838488,
   "elnino_commit": "34bfec132ba5f9b212c2be34befdbd00964e2428",
-  "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta13-elnino-34bfec1"
+  "release_tag": "esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.17beta13b-elnino-34bfec1"
 }

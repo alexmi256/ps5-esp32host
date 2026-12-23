@@ -28,7 +28,7 @@ settle, then streams `hello_world.elf`, pauses 10 seconds, and streams
 for now because the pinned Fenix46/kstuff-ng-14.23 fork's FPKG profile table
 covers 14.00, 14.10 and 14.23 only (no 14.20 profile), and loading it on 14.20
 triggered CE-108262-9 / low-memory errors; `nanodns.elf` is skipped because
-nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.7beta13
+nanoDNS 0.4 declares support only through 13.60. ShadowMountPlus 1.17beta13b
 declares support for 14.00–14.42. The committed `hello_world.elf` test payload
 is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a
 `Hello, world!` system notification. Validate on a real 14.x console.
@@ -148,7 +148,7 @@ kstuff is skipped because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20
 FPKG profile (its table covers 14.00, 14.10 and 14.23), and nanoDNS 0.4
 declares support only through 13.60. This sender is a diagnostic build for
 14.20, is new and experimental, and needs a real-console run. ShadowMountPlus
-1.7beta13 declares support for 14.00–14.42, and the committed `hello_world.elf`
+1.17beta13b declares support for 14.00–14.42, and the committed `hello_world.elf`
 test payload comes from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
 
 Generated site, certificate keys, SDK config, build products and packages are
@@ -164,7 +164,7 @@ the payloads, stage, build, package, verify the zip and image, and upload
 Trigger it from **Actions → Build ESP32-S3 firmware → Run workflow** when a
 payload project publishes a release. The release tag enumerates the payload set
 and includes the ElNino short commit as a suffix (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.7beta13-elnino-34bfec1`),
+`esp32-n16r8-nanodns-0.4-kstuff-ng-14.23-no-tf-0c9b149-shadowmountplus-1.17beta13b-elnino-34bfec1`),
 so the same set is never published twice unless **force** is checked. Pushes to
 `main` that touch the firmware build a workflow artifact but do not publish.
 
@@ -219,7 +219,7 @@ sends `shadowmountplus.elf` over loopback `:9021`. `kstuff.elf` is skipped for
 now because the pinned Fenix46/kstuff-ng-14.23 fork has no 14.20 FPKG profile
 (its table covers 14.00, 14.10 and 14.23), and `nanodns.elf` is skipped because
 nanoDNS 0.4 still declares support only through 13.60. ShadowMountPlus
-1.7beta13 declares support for 14.00–14.42, and the committed `hello_world.elf`
+1.17beta13b declares support for 14.00–14.42, and the committed `hello_world.elf`
 test payload is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0).
 Validate the sender on a real 14.x console.
 
