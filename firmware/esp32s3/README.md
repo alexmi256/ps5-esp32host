@@ -17,8 +17,9 @@ The ElNino chain comes from [BreadJS/elnino](https://github.com/BreadJS/elnino)
 (by BreadJS, Ascend and GK1899), pinned as a git submodule in `elnino/`.
 ElNino supports 14.00, 14.10, 14.20, 14.22 and 14.23 here; other 14.x versions
 land on ElNino's unsupported page. 14.2x payload delivery is not included in
-this integration: there is no payload sender yet, and upstream payload ranges
-may not cover 14.2x.
+this integration: ShadowMountPlus 1.7beta13 declares support for 14.00–14.42,
+but there is still no ElNino payload sender, and kstuff-ng v1.05 and nanoDNS 0.4
+still declare support only through 13.60.
 
 See [FLASHING.md](FLASHING.md) for programming a release and connecting the PS5.
 
@@ -97,18 +98,22 @@ The last three payloads come from upstream releases and are not committed:
 `payloads.py` resolves nanodns.elf from
 [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS),
 kstuff.elf from [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng),
-and shadowmountplus.elf from [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus).
-It writes `payloads/payloads.lock.json` with tag, asset name, size and SHA-256,
-and `prepare.py` refuses to stage a payload that disagrees with the lock. Pass
+and shadowmountplus.elf from [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)
+(extracting it from the release ZIP). It writes `payloads/payloads.lock.json`
+with tag, asset name, size and SHA-256 (plus archive member metadata for ZIP
+releases), and `prepare.py` refuses to stage a payload that disagrees with the
+lock. Pass
 `--nanodns <tag>`, `--kstuff <tag>` or `--shadowmountplus <tag>` to pin a
-specific release instead of the newest stable one; set `GITHUB_TOKEN` to avoid
+specific release instead of the newest one (ShadowMountPlus prerelease betas are
+included); set `GITHUB_TOKEN` to avoid
 API rate limits. The payload lock is copied into the release package, so an
 image can always be traced to the exact upstream versions it serves.
 
 The ElNino chain is hosted from `/elnino/` alongside its `elfldr.elf`, but
 14.2x payload delivery is not included in this integration yet: there is no
-payload sender for nanoDNS, kstuff or ShadowMountPlus over loopback `:9021`,
-and upstream payload ranges may not cover 14.2x.
+payload sender for nanoDNS, kstuff or ShadowMountPlus over loopback `:9021`.
+ShadowMountPlus 1.7beta13 declares support for 14.00–14.42, but kstuff-ng v1.05
+and nanoDNS 0.4 still declare support only through 13.60.
 
 Generated site, certificate keys, SDK config, build products and packages are
 Git-ignored.
@@ -123,14 +128,15 @@ the payloads, stage, build, package, verify the zip and image, and upload
 Trigger it from **Actions → Build ESP32-S3 firmware → Run workflow** when a
 payload project publishes a release. The release tag enumerates the payload set
 and includes the ElNino short commit as a suffix (for example
-`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta12-elnino-34bfec1`),
+`esp32-n16r8-nanodns-0.4-kstuff-ng-v1.05-shadowmountplus-1.7beta13-elnino-34bfec1`),
 so the same set is never published twice unless **force** is checked. Pushes to
 `main` that touch the firmware build a workflow artifact but do not publish.
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse
-to exceed 70 % of it; the current combined staged set uses roughly 7.5 MiB
-(5.5 MiB of payloads). Moving past that limit means shrinking a payload,
+to exceed 70 % of it; the current combined staged set uses roughly 7.55 MiB
+(5.51 MiB of payloads, 83 % of that 70 % budget). Moving past that limit means
+shrinking a payload,
 dropping one, or changing `partitions.csv` and the app partition size together.
 
 The merged image and ZIP are written under `dist/`. Or flash directly from the
@@ -167,9 +173,9 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) adds support for a new 
 
    Confirm the pruned ElNino staging still stays under 70 % of the `web` SPIFFS partition. If upstream adds or removes runtime files, review `tools/prepare.py`'s ElNino selection (`elnino_sources`), logo strip and `ELNINO_EXCLUDED_JS` exclusions, and inspect `elnino.lock.json`. Package verification (`tools/verify_package.py`) checks that the manifest, lock and staged files agree by hash and enforces the required/excluded ElNino path lists.
 
-4. **Publish and flash.** Push a PR first: CI builds, packages and verifies the image and uploads a workflow artifact, but does not publish. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow** with the three payload tag inputs empty to take each project's newest stable release (fill one in only to pin or roll back a payload). The new release tag ends with the new `-elnino-<short-sha>`. Download the release ZIP and flash it as described in [FLASHING.md](FLASHING.md), or flash the `.bin` at `0x0`.
+4. **Publish and flash.** Push a PR first: CI builds, packages and verifies the image and uploads a workflow artifact, but does not publish. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow** with the three payload tag inputs empty to take each project's newest release, including ShadowMountPlus prerelease betas (fill one in only to pin or roll back a payload). The new release tag ends with the new `-elnino-<short-sha>`. Download the release ZIP and flash it as described in [FLASHING.md](FLASHING.md), or flash the `.bin` at `0x0`.
 
-14.2x payload delivery (nanoDNS, kstuff and ShadowMountPlus over loopback `:9021`) remains separate and out of scope until an ElNino payload sender and compatible payload releases exist.
+14.2x payload delivery (nanoDNS, kstuff and ShadowMountPlus over loopback `:9021`) remains separate and out of scope until an ElNino payload sender exists: ShadowMountPlus 1.7beta13 declares support for 14.00–14.42, but kstuff-ng v1.05 and nanoDNS 0.4 still declare support only through 13.60.
 
 ## Flash layout
 
