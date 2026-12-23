@@ -10,13 +10,15 @@ through 13.60** and **ElNino** for **14.00, 14.10, 14.20, 14.22 and 14.23**
 and GK1899, pinned as a git submodule). The homepage routes any **14.x** console
 automatically to `/elnino/`. Other 14.x versions land on ElNino's unsupported
 page. On ElNino, 14.x payload delivery is automatic (new/experimental): after
-the chain succeeds, a repo-owned overlay sender waits 15 seconds for `elfldr`
-and the console to settle, then fetches same-origin
-`/send-payloads?file=kstuff.elf` from the board, polls `/relay-status` until
-that relay reports `done` or `error` (elfldr download/spawn complete), pauses
-10 seconds, and only then fetches `/send-payloads?file=shadowmountplus.elf`
-(polling its relay status too, with no trailing pause). `hello_world.elf`
-remains bundled for manual diagnostics and is not auto-sent. The board relays
+the chain succeeds, a repo-owned overlay sender runs a temporary diagnostic
+sequence: it waits 15 seconds for `elfldr` and the console to settle, then
+fetches same-origin `/send-payloads?file=hello_world.elf` from the board, polls
+`/relay-status` until that relay reports `done` or `error` (elfldr
+download/spawn complete), pauses 10 seconds, and only then fetches
+`/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1), polling its relay
+status too. `hello_world.elf` tests relay-completion timing and the 10-second
+pause. `shadowmountplus.elf` remains bundled and allowlisted but is not
+auto-sent in this test build (manual `/send-payloads?file=...` still works). The board relays
 each request by sending elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021; post-boot native syscall/arena calls were removed from the page after
@@ -109,12 +111,15 @@ with no upstream; pointing the PS5 at 127.0.0.1 would also break the board's
 User's Guide redirect. On ElNino (14.00, 14.10, 14.20, 14.22 or 14.23), the
 console redirects to `/elnino/` and the chain runs automatically. After
 "Jailbreak complete", the staged overlay sender waits 15 seconds for `elfldr`
-and the console to settle, then automatically requests **kstuff → ShadowMountPlus**
-from the board via `/send-payloads?file=<name>`: it polls `/relay-status` until
-the kstuff relay reports `done` or `error` (elfldr download/spawn complete),
-waits 10 seconds, then queues ShadowMountPlus and polls its status too (no
-trailing pause); `hello_world.elf` stays bundled for manual diagnostics and is
-not auto-sent. The board sends elfldr
+and the console to settle, then runs the temporary diagnostic sequence:
+automatically request `hello_world.elf` then `kstuff.elf` (ElKerninoStuff
+0.1.1) from the board via `/send-payloads?file=<name>`. It polls
+`/relay-status` until the `hello_world.elf` relay reports `done` or `error`
+(elfldr download/spawn complete), waits 10 seconds, then queues `kstuff.elf`
+and polls its status too. `shadowmountplus.elf` stays bundled and allowlisted
+but is not auto-sent in this test build; send it manually with
+`/send-payloads?file=shadowmountplus.elf` if needed. `hello_world.elf` tests
+relay-completion timing and the 10-second pause. The board sends elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021. This sender is new/experimental and needs a real-console run.
 The `/send-payloads` endpoint can be called manually for diagnostics, returns
@@ -156,9 +161,11 @@ git submodule update --init --recursive
 ```
 
 The image bundles `elfldr-ps5-1360.elf`, `kexp_2026_05_25.bin`,
-`hello_world.elf` (committed test payload built from `ps5-payload-sdk`
-`samples/hello_world`, GPL-3.0; sends a `Hello, world!` notification; bundled
-for manual diagnostics and not auto-sent), `shadowmountplus.elf`, `kstuff.elf`,
+`hello_world.elf` (committed diagnostic payload built from `ps5-payload-sdk`
+`samples/hello_world`, GPL-3.0; sends a `Hello, world!` notification; auto-sent
+first in the temporary ElNino sequence to test relay timing and the 10 s pause),
+`shadowmountplus.elf` (bundled/allowlisted, not auto-sent in this test build),
+`kstuff.elf`,
 and the ElNino site with its exact upstream `elnino/elfldr.elf`. The bundled
 `kstuff.elf` is ElKerninoStuff `v0.1.1` from
 [`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1)
@@ -194,17 +201,18 @@ via the **Build ESP32-S3 firmware** workflow and flash the new release. The full
 step-by-step procedure is under "Updating ElNino (new firmware support)" in the
 root [README.md](../../README.md) and
 [firmware/esp32s3/README.md](README.md). ElNino 14.x payload delivery is
-automatic and experimental: the staged overlay sender waits 15 seconds after
-success for `elfldr` and the console to settle, fetches
-`/send-payloads?file=kstuff.elf`, polls `/relay-status` until that relay reports
-`done` or `error`, pauses 10 seconds, then fetches
-`/send-payloads?file=shadowmountplus.elf` and polls its status too (no trailing
-pause); the board sends elfldr
+automatic and experimental: the staged overlay sender runs the temporary
+diagnostic sequence, waiting 15 seconds after success for `elfldr` and the
+console to settle, fetching `/send-payloads?file=hello_world.elf`, polling
+`/relay-status` until that relay reports `done` or `error`, pausing 10 seconds,
+then fetching `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1) and
+polling its status too. `shadowmountplus.elf` stays bundled and allowlisted but
+is not auto-sent in this test build (manual only); `hello_world.elf` tests
+relay-completion timing and the 10-second pause. The board sends elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021. The page has no post-boot native syscall/arena code (removed after
 CE-108262-9), and `/send-payloads` and `/relay-status` are also available for
 manual/diagnostic use (`/send-payloads` returns 409 while a relay is busy).
-`hello_world.elf` remains bundled for manual diagnostics and is not auto-sent.
 ShadowMountPlus 1.7beta14a declares support for 14.00–14.42, and the committed
 `hello_world.elf` test payload is built from `ps5-payload-sdk`
 `samples/hello_world` (GPL-3.0). Validate on a real 14.x console.
