@@ -64,6 +64,69 @@ typedef struct {
     char file[PS5_RELAY_MAX_FILE];
 } payload_relay_args_t;
 
+static portMUX_TYPE relay_status_lock = portMUX_INITIALIZER_UNLOCKED;
+static ps5_relay_status_t relay_status = {
+    .file = "",
+    .state = "idle",
+    .connected = false,
+    .status = -1,
+    .bytes = 0,
+    .detail = "",
+};
+
+static void relay_status_claim(const char *file, bool *claimed)
+{
+    taskENTER_CRITICAL(&relay_status_lock);
+    *claimed = strcmp(relay_status.state, "running") != 0;
+    if (*claimed) {
+        snprintf(relay_status.file, sizeof(relay_status.file), "%s", file);
+        snprintf(relay_status.state, sizeof(relay_status.state), "running");
+        relay_status.connected = false;
+        relay_status.status = -1;
+        relay_status.bytes = 0;
+        relay_status.detail[0] = 0;
+    }
+    taskEXIT_CRITICAL(&relay_status_lock);
+}
+
+static void relay_status_set_connected(bool connected)
+{
+    taskENTER_CRITICAL(&relay_status_lock);
+    relay_status.connected = connected;
+    taskEXIT_CRITICAL(&relay_status_lock);
+}
+
+static void relay_status_set_http(int status)
+{
+    taskENTER_CRITICAL(&relay_status_lock);
+    relay_status.status = status;
+    taskEXIT_CRITICAL(&relay_status_lock);
+}
+
+static void relay_status_set_bytes(size_t bytes)
+{
+    taskENTER_CRITICAL(&relay_status_lock);
+    relay_status.bytes = bytes;
+    taskEXIT_CRITICAL(&relay_status_lock);
+}
+
+static void relay_status_set_error(const char *detail)
+{
+    taskENTER_CRITICAL(&relay_status_lock);
+    snprintf(relay_status.state, sizeof(relay_status.state), "error");
+    snprintf(relay_status.detail, sizeof(relay_status.detail), "%s",
+             detail ? detail : "");
+    taskEXIT_CRITICAL(&relay_status_lock);
+}
+
+static void relay_status_set_done(void)
+{
+    taskENTER_CRITICAL(&relay_status_lock);
+    snprintf(relay_status.state, sizeof(relay_status.state), "done");
+    relay_status.detail[0] = 0;
+    taskEXIT_CRITICAL(&relay_status_lock);
+}
+
 static int peer_ipv4(httpd_req_t *request, uint8_t out[4])
 {
     int fd = httpd_req_to_sockfd(request);
@@ -128,6 +191,7 @@ static void payload_relay_task(void *context)
     char request[256];
     if (ps5_relay_build_request(args->file, request, sizeof(request)) != 0) {
         ESP_LOGE(TAG, "Relay request too large for %s", args->file);
+        relay_status_set_error("Relay request too large");
         goto done;
     }
     ESP_LOGI(TAG, "Relaying %s to console %u.%u.%u.%u:%d via elfldr ?uri=",
@@ -148,6 +212,7 @@ static void payload_relay_task(void *context)
             if (connect(fd, (struct sockaddr *)&target, sizeof(target)) == 0) {
                 ESP_LOGI(TAG, "Relay connected to elfldr for %s (attempt %d)",
                          args->file, attempt);
+                relay_status_set_connected(true);
                 break;
             }
             last_errno = errno;
@@ -159,16 +224,25 @@ static void payload_relay_task(void *context)
         if (attempt < 40) vTaskDelay(pdMS_TO_TICKS(250));
     }
     if (fd < 0) {
+        char detail[PS5_RELAY_DETAIL_MAX];
+        snprintf(detail, sizeof(detail), "Could not connect to elfldr (errno=%d)",
+                 last_errno);
         ESP_LOGE(TAG, "Relay could not connect to elfldr for %s after 40 attempts: errno=%d",
                  args->file, last_errno);
+        relay_status_set_error(detail);
         goto done;
     }
 
     size_t request_length = strlen(request);
     int sent = send(fd, request, request_length, 0);
     if (sent != (int)request_length) {
+        char detail[PS5_RELAY_DETAIL_MAX];
+        int send_errno = errno;
+        snprintf(detail, sizeof(detail), "Send to elfldr failed (sent=%d errno=%d)",
+                 sent, send_errno);
         ESP_LOGE(TAG, "Relay send failed for %s: sent=%d errno=%d",
-                 args->file, sent, errno);
+                 args->file, sent, send_errno);
+        relay_status_set_error(detail);
         close(fd);
         goto done;
     }
@@ -176,17 +250,75 @@ static void payload_relay_task(void *context)
     struct timeval timeout = {.tv_sec = 18, .tv_usec = 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     char response[512];
+    char received[1024];
+    size_t received_used = 0;
+    received[0] = 0;
     size_t total = 0;
     int status = -1;
+    int recv_errno = 0;
+    bool recv_timeout = false;
     for (;;) {
         int got = recv(fd, response, sizeof(response), 0);
-        if (got <= 0) break;
-        if (total == 0) status = response_status_code(response, (size_t)got);
+        if (got <= 0) {
+            if (got < 0) {
+                if (errno == EAGAIN || errno == EWOULDBLOCK)
+                    recv_timeout = true;
+                else
+                    recv_errno = errno;
+            }
+            break;
+        }
+        if (total == 0) {
+            status = response_status_code(response, (size_t)got);
+            relay_status_set_http(status);
+        }
         total += (size_t)got;
+        relay_status_set_bytes(total);
+        size_t room = sizeof(received) - 1 - received_used;
+        size_t copy = (size_t)got < room ? (size_t)got : room;
+        if (copy) {
+            memcpy(received + received_used, response, copy);
+            received_used += copy;
+            received[received_used] = 0;
+        }
     }
-    ESP_LOGI(TAG, "Relay finished for %s: HTTP status=%d bytes=%u errno=%d",
-             args->file, status, (unsigned)total, errno);
+    ESP_LOGI(TAG, "Relay finished for %s: HTTP status=%d bytes=%u errno=%d%s",
+             args->file, status, (unsigned)total, recv_errno ? recv_errno : errno,
+             recv_timeout ? " (receive timeout)" : "");
     close(fd);
+    if (recv_errno) {
+        char detail[PS5_RELAY_DETAIL_MAX];
+        snprintf(detail, sizeof(detail), "Receive from elfldr failed (errno=%d)",
+                 recv_errno);
+        ESP_LOGE(TAG, "Relay receive failed for %s: errno=%d", args->file,
+                 recv_errno);
+        relay_status_set_error(detail);
+        goto done;
+    }
+    if (recv_timeout && total == 0) {
+        ESP_LOGE(TAG, "Relay timed out waiting for elfldr response for %s",
+                 args->file);
+        relay_status_set_error("Timed out waiting for elfldr response");
+        goto done;
+    }
+
+    char error_detail[PS5_RELAY_DETAIL_MAX];
+    if (ps5_relay_response_find_error(received, received_used,
+                                      error_detail, sizeof(error_detail))) {
+        ESP_LOGE(TAG, "Relay reported error for %s: %s", args->file, error_detail);
+        relay_status_set_error(error_detail);
+        goto done;
+    }
+    if (status < 0 || status >= 400) {
+        char detail[PS5_RELAY_DETAIL_MAX];
+        snprintf(detail, sizeof(detail), "elfldr returned HTTP status %d", status);
+        ESP_LOGE(TAG, "Relay got unexpected HTTP status for %s: %d", args->file,
+                 status);
+        relay_status_set_error(detail);
+        goto done;
+    }
+    ESP_LOGI(TAG, "Relay completed for %s", args->file);
+    relay_status_set_done();
 
 done:
     free(args);
@@ -222,15 +354,42 @@ static esp_err_t handle_send_payloads(httpd_req_t *request)
     memcpy(args->file, file, sizeof(args->file));
     uint8_t peer[4];
     memcpy(peer, args->ipv4, sizeof(peer));
+    bool claimed = false;
+    relay_status_claim(file, &claimed);
+    if (!claimed) {
+        free(args);
+        ESP_LOGW(TAG, "Rejected relay request for %s (409): another relay is running",
+                 file);
+        httpd_resp_set_status(request, "409 Conflict");
+        httpd_resp_set_type(request, "text/plain");
+        return httpd_resp_sendstr(request, "relay busy");
+    }
     if (xTaskCreate(payload_relay_task, "payload_relay", 4096, args, 5, NULL) != pdPASS) {
         free(args);
         ESP_LOGE(TAG, "Failed to start relay task for %s", file);
+        relay_status_set_error("Failed to start relay task");
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Relay task failed");
     }
     ESP_LOGI(TAG, "Queued payload relay for %s from %u.%u.%u.%u", file,
              (unsigned)peer[0], (unsigned)peer[1], (unsigned)peer[2], (unsigned)peer[3]);
     char body[64];
     snprintf(body, sizeof(body), "{\"queued\":\"%s\"}", file);
+    httpd_resp_set_type(request, "application/json");
+    return httpd_resp_sendstr(request, body);
+}
+
+static esp_err_t handle_relay_status(httpd_req_t *request)
+{
+    ps5_relay_status_t snapshot;
+    taskENTER_CRITICAL(&relay_status_lock);
+    memcpy(&snapshot, &relay_status, sizeof(snapshot));
+    taskEXIT_CRITICAL(&relay_status_lock);
+    char body[512];
+    if (ps5_relay_status_json(&snapshot, body, sizeof(body)) != 0) {
+        ESP_LOGE(TAG, "Failed to format relay status");
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR,
+                                   "Status failed");
+    }
     httpd_resp_set_type(request, "application/json");
     return httpd_resp_sendstr(request, body);
 }
@@ -295,6 +454,9 @@ static esp_err_t serve_file(httpd_req_t *request)
     if (!strncmp(request->uri, "/send-payloads", 14) &&
         (request->uri[14] == '?' || request->uri[14] == '\0'))
         return handle_send_payloads(request);
+    if (!strncmp(request->uri, "/relay-status", 13) &&
+        (request->uri[13] == '?' || request->uri[13] == '\0'))
+        return handle_relay_status(request);
     if (!strcmp(uri, "/document") || !strncmp(uri, "/document/", 10)) {
         httpd_resp_set_status(request, "302 Found");
         httpd_resp_set_hdr(request, "Location", "/");

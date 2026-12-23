@@ -131,3 +131,114 @@ int ps5_relay_build_request(const char *file, char *out, size_t capacity)
     if (length < 0 || (size_t)length >= capacity) return -1;
     return 0;
 }
+
+static int append_literal(char *out, size_t capacity, size_t *used,
+                          const char *text)
+{
+    size_t length = strlen(text);
+    if (length >= capacity || *used > capacity - length - 1) return -1;
+    memcpy(out + *used, text, length);
+    *used += length;
+    out[*used] = 0;
+    return 0;
+}
+
+static int append_json_string(char *out, size_t capacity, size_t *used,
+                              const char *value)
+{
+    if (!value) value = "";
+    if (append_literal(out, capacity, used, "\"") != 0) return -1;
+    for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
+        char escaped[8];
+        const char *piece = NULL;
+        size_t piece_length = 0;
+        if (*p == '"') {
+            piece = "\\\"";
+            piece_length = 2;
+        } else if (*p == '\\') {
+            piece = "\\\\";
+            piece_length = 2;
+        } else if (*p == '\n') {
+            piece = "\\n";
+            piece_length = 2;
+        } else if (*p == '\r') {
+            piece = "\\r";
+            piece_length = 2;
+        } else if (*p == '\t') {
+            piece = "\\t";
+            piece_length = 2;
+        } else if (*p < 0x20) {
+            int length = snprintf(escaped, sizeof(escaped), "\\u%04x", (unsigned)*p);
+            if (length < 0 || (size_t)length >= sizeof(escaped)) return -1;
+            piece = escaped;
+            piece_length = (size_t)length;
+        } else {
+            if (*used + 2 > capacity) return -1;
+            out[(*used)++] = (char)*p;
+            out[*used] = 0;
+            continue;
+        }
+        if (append_literal(out, capacity, used, piece) != 0 ||
+            piece_length == 0)
+            return -1;
+    }
+    return append_literal(out, capacity, used, "\"");
+}
+
+static int relay_state_valid(const char *state)
+{
+    if (!state) return 0;
+    return !strcmp(state, "idle") || !strcmp(state, "running") ||
+           !strcmp(state, "done") || !strcmp(state, "error");
+}
+
+int ps5_relay_status_json(const ps5_relay_status_t *status, char *out,
+                          size_t capacity)
+{
+    if (!status || !out || capacity == 0 ||
+        !relay_state_valid(status->state))
+        return -1;
+    out[0] = 0;
+    size_t used = 0;
+    char number[96];
+    if (append_literal(out, capacity, &used, "{\"file\":") != 0 ||
+        append_json_string(out, capacity, &used, status->file) != 0 ||
+        append_literal(out, capacity, &used, ",\"state\":") != 0 ||
+        append_json_string(out, capacity, &used, status->state) != 0 ||
+        append_literal(out, capacity, &used, ",\"connected\":") != 0 ||
+        append_literal(out, capacity, &used, status->connected ? "true" : "false") != 0)
+        return -1;
+    int length = snprintf(number, sizeof(number), ",\"status\":%d,\"bytes\":%zu,\"detail\":",
+                          status->status, status->bytes);
+    if (length < 0 || (size_t)length >= sizeof(number) ||
+        append_literal(out, capacity, &used, number) != 0 ||
+        append_json_string(out, capacity, &used, status->detail) != 0 ||
+        append_literal(out, capacity, &used, "}") != 0)
+        return -1;
+    return 0;
+}
+
+int ps5_relay_response_find_error(const char *response, size_t length,
+                                  char *detail, size_t capacity)
+{
+    static const char *const MARKERS[] = {
+        "[elfldr.elf] Error",
+        "Error reading URI payload",
+    };
+    if (!response) return 0;
+    for (size_t i = 0; i < sizeof(MARKERS) / sizeof(MARKERS[0]); i++) {
+        size_t marker_length = strlen(MARKERS[i]);
+        if (marker_length > length) continue;
+        for (size_t offset = 0; offset + marker_length <= length; offset++) {
+            if (!memcmp(response + offset, MARKERS[i], marker_length)) {
+                if (detail && capacity) {
+                    size_t copy = marker_length < capacity - 1 ? marker_length : capacity - 1;
+                    memcpy(detail, MARKERS[i], copy);
+                    detail[copy] = 0;
+                }
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
