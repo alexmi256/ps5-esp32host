@@ -39,6 +39,9 @@ ELNINO_OVERLAY_FILES = {
 ELNINO_MAIN_JS = "elnino/src/main.js"
 ELNINO_MAIN_LOAD_ANCHOR = b"await load_script('src/userland.js');"
 ELNINO_MAIN_SUCCESS_ANCHOR = b"logger.info(`pid = ${result.verdict}`);"
+# Upstream 379cc72/eb72762 auto-loads Payload Manager from raw.githubusercontent.com
+# via a top-level navigation. This offline ESP32 host suppresses that block.
+ELNINO_MAIN_PLDMGR_ANCHOR = b"raw.githubusercontent.com/BreadJS/elnino"
 
 
 def web_partition_bytes(project=None):
@@ -142,6 +145,15 @@ def patch_elnino_main(data):
                            "load_script('src/userland.js')")
     success_index = find_line(ELNINO_MAIN_SUCCESS_ANCHOR,
                               "pid = result.verdict logger")
+    pldmgr_matches = [index for index, line in enumerate(lines)
+                      if ELNINO_MAIN_PLDMGR_ANCHOR in line]
+    if len(pldmgr_matches) != 1:
+        raise SystemExit("Expected exactly one upstream Payload Manager autoload "
+                         "line in elnino/src/main.js; upstream layout changed.")
+    if pldmgr_matches[0] <= success_index:
+        raise SystemExit("Upstream Payload Manager autoload line is not after "
+                         "the jailbreak success line in elnino/src/main.js; "
+                         "upstream layout changed.")
 
     def added_line(index, statement):
         line = lines[index]
@@ -152,15 +164,21 @@ def patch_elnino_main(data):
 
     load_line = added_line(load_index,
                            b"await load_script('src/payload-sender.js');")
-    call_line = added_line(success_index,
-                           b"await elnino_send_payloads();")
+    call_lines = [
+        added_line(success_index, b"await elnino_send_payloads();"),
+        added_line(success_index,
+                   b"// Offline ESP32 host: skip upstream Payload Manager autoload"),
+        added_line(success_index,
+                   b"// (raw.githubusercontent.com is unreachable); keep our relay overlay active."),
+        added_line(success_index, b"return;"),
+    ]
     patched = []
     for index, line in enumerate(lines):
         patched.append(line)
         if index == load_index:
             patched.append(load_line)
         if index == success_index:
-            patched.append(call_line)
+            patched.extend(call_lines)
     return b"".join(patched)
 
 

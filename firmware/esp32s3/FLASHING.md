@@ -10,16 +10,17 @@ through 13.60** and **ElNino** for **14.00, 14.10, 14.20, 14.22 and 14.23**
 and GK1899, pinned as a git submodule). The homepage routes any **14.x** console
 automatically to `/elnino/`. Other 14.x versions land on ElNino's unsupported
 page. On ElNino, 14.x payload delivery is automatic (new/experimental): after
-the chain succeeds, a repo-owned overlay sender runs a temporary diagnostic
-sequence: it waits 15 seconds for `elfldr` and the console to settle, then
-fetches same-origin `/send-payloads?file=hello_world.elf` from the board, polls
-`/relay-status` until that relay reports `done` or `error` (elfldr
-download/spawn complete), pauses 10 seconds, and only then fetches
-`/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1), polling its relay
-status too. `hello_world.elf` tests relay-completion timing and the 10-second
-pause. `shadowmountplus.elf` remains bundled and allowlisted but is not
-auto-sent in this test build (manual `/send-payloads?file=...` still works). The board relays
-each request by sending elfldr
+the chain succeeds, a repo-owned overlay sender waits 15 seconds for `elfldr`
+and the console to settle, then fetches same-origin
+`/send-payloads?file=kstuff.elf` from the board, polls `/relay-status` until that
+relay reports `done` or `error` (elfldr download/spawn complete), pauses 10
+seconds, and then fetches `/send-payloads?file=shadowmountplus.elf`, polling its
+relay status too. `hello_world.elf` stays bundled for manual diagnostics only;
+manual `/send-payloads?file=...` still works. The staged build suppresses
+upstream ElNino's online Payload Manager auto-load (a top-level navigation to
+`raw.githubusercontent.com` that is unreachable on this offline AP and would
+navigate away from the relay page); the pldmgr ELF is not staged. The board
+relays each request by sending elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021; post-boot native syscall/arena calls were removed from the page after
 CE-108262-9. `/send-payloads?file=<name>` is also available for
@@ -30,30 +31,29 @@ DHCP-assigned station IP, and returns the failure reason in 400/500 response
 bodies. `/relay-status` returns JSON diagnostics for the current job (`file`,
 `state`, `connected`, elfldr HTTP `status`, drained `bytes`, `detail`) and
 returns 200 with state `idle` before any job. The bundled `kstuff.elf` is
-ElKerninoStuff (`Fenix46/kstuff-ng-14.23`) `v0.1.1`; its primary target is 14.23
-no-TF and its FPKG profile table covers 14.00, 14.10 and 14.23 only (no 14.20
-or 14.22 profile; see the 14.20 FPKG limitation below). ShadowMountPlus
+ElKerninoStuff (`Fenix46/kstuff-ng-14.23`) `v0.1.2`, which adds 14.20 and 14.22
+FPKG profiles using the 14.23 MSGBUF/A53 handler placement and alias-L2
+bootstrap. The upstream `FPKG_FW_14_PLUS=1` flag enables the 14.10, 14.20, 14.22
+and 14.23 FPKG policy/profile tables; it defaults to `?= 1` in the Makefile and
+the v0.1.2 release was built with plain `make`, so the prebuilt asset already
+contains the 14.20/14.22 data. 14.23 remains the primary hardware-verified
+target; 14.20 and 14.22 support is newly added/experimental. ShadowMountPlus
 1.7beta14a declares support for 14.00–14.42. The committed `hello_world.elf`
 test payload is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0)
 and sends a `Hello, world!` system notification. Needs a real-console run.
 
-### 14.20 FPKG limitation (kstuff profile gap)
+### kstuff 14.20/14.22 FPKG support
 
-ElKerninoStuff `v0.1.1` (`Fenix46/kstuff-ng-14.23`) includes core/shellcore
-14.20 offsets, but its FPKG profile table has entries only for 14.00, 14.10
-and 14.23 (there is no 14.20 or 14.22 FPKG profile). On 14.20,
-`fpkg_patch_firmware_supported(0x14200000)` finds no profile: kstuff logs
-`FPKG patch does not support system firmware 0x14200000`, notifies "FPKG patch
-installation failed. FPKG is disabled.", and leaves FPKG patching off. FPKG
-installation can still appear to work, but launching installed FPKGs fails
-because the fake-package verification/mount patches are disabled.
-ShadowMountPlus itself runs, and its mount/install/scanner logic is
-firmware-agnostic; this is a kstuff 14.20 profile gap, not a ShadowMountPlus
-14.23 issue. Fixing it needs an upstream 14.20 FPKG profile from
-Fenix46/BreadJS, or a 14.23 console; do not guess or synthesize a profile. Also
-note kstuff-lite v1.11 only declares support for 1.00–13.60, and
-ShadowMountPlus's kstuff auto-pause sysentvec table stops at 13.20, so
-auto-pause is unsupported on 14.x (non-launch-blocking).
+ElKerninoStuff `v0.1.2` (`Fenix46/kstuff-ng-14.23`) adds 14.20 and 14.22 FPKG
+profiles. The 14.20 and 14.22 rows use the 14.23 MSGBUF/A53 handler placement
+and the alias-L2 bootstrap, measured on 14.20; profile/target/MSGBUF and
+firmware-profile rows exist in `src/fpkg/fpkg_profiles.inc`,
+`fpkg_msgbuf_profiles.inc` and `include/fpkg-firmware-profile.h`. No custom
+build is needed: the upstream `v0.1.2` release is up to date with the code and
+built with the default `FPKG_FW_14_PLUS=1` flag. Also note kstuff-lite v1.11
+only declares support for 1.00–13.60, and ShadowMountPlus's kstuff auto-pause
+sysentvec table stops at 13.20, so auto-pause is unsupported on 14.x
+(non-launch-blocking).
 
 
 ## Program from Windows
@@ -111,15 +111,14 @@ with no upstream; pointing the PS5 at 127.0.0.1 would also break the board's
 User's Guide redirect. On ElNino (14.00, 14.10, 14.20, 14.22 or 14.23), the
 console redirects to `/elnino/` and the chain runs automatically. After
 "Jailbreak complete", the staged overlay sender waits 15 seconds for `elfldr`
-and the console to settle, then runs the temporary diagnostic sequence:
-automatically request `hello_world.elf` then `kstuff.elf` (ElKerninoStuff
-0.1.1) from the board via `/send-payloads?file=<name>`. It polls
-`/relay-status` until the `hello_world.elf` relay reports `done` or `error`
-(elfldr download/spawn complete), waits 10 seconds, then queues `kstuff.elf`
-and polls its status too. `shadowmountplus.elf` stays bundled and allowlisted
-but is not auto-sent in this test build; send it manually with
-`/send-payloads?file=shadowmountplus.elf` if needed. `hello_world.elf` tests
-relay-completion timing and the 10-second pause. The board sends elfldr
+and the console to settle, then requests `kstuff.elf` (ElKerninoStuff 0.1.2)
+from the board via `/send-payloads?file=kstuff.elf`. It polls `/relay-status`
+until the kstuff relay reports `done` or `error` (elfldr download/spawn
+complete), waits 10 seconds, then queues `shadowmountplus.elf` and polls its
+status too. `hello_world.elf` stays bundled for manual diagnostic use only. The
+staged build suppresses upstream ElNino's online Payload Manager auto-load so
+the offline page stays on the board relay; the pldmgr ELF is not staged. The
+board sends elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021. This sender is new/experimental and needs a real-console run.
 The `/send-payloads` endpoint can be called manually for diagnostics, returns
@@ -162,32 +161,36 @@ git submodule update --init --recursive
 
 The image bundles `elfldr-ps5-1360.elf`, `kexp_2026_05_25.bin`,
 `hello_world.elf` (committed diagnostic payload built from `ps5-payload-sdk`
-`samples/hello_world`, GPL-3.0; sends a `Hello, world!` notification; auto-sent
-first in the temporary ElNino sequence to test relay timing and the 10 s pause),
-`shadowmountplus.elf` (bundled/allowlisted, not auto-sent in this test build),
-`kstuff.elf`,
+`samples/hello_world`, GPL-3.0; sends a `Hello, world!` notification; bundled
+for manual diagnostics only), `shadowmountplus.elf` (auto-sent 10 s after
+kstuff's relay completes on ElNino), `kstuff.elf` (auto-sent first on ElNino),
 and the ElNino site with its exact upstream `elnino/elfldr.elf`. The bundled
-`kstuff.elf` is ElKerninoStuff `v0.1.1` from
-[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1)
+`kstuff.elf` is ElKerninoStuff `v0.1.2` from
+[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.2)
 (2,071,064 bytes, SHA-256
-`53eafcda618a825c5e55a9c19a18eee2d8f9741a0256631288cf9d3cd579e1cd`, resolved
+`9f8a3524dfc21cb72f7b2c1dd4b07d94872edc60beaf09e67b1947b183954e2f`, resolved
 directly from the upstream release asset with its `.sha256` sidecar). It
-primarily targets 14.23 no-TF; its FPKG profile table covers 14.00, 14.10 and
-14.23 only, with no 14.20 or 14.22 profile (see the 14.20 FPKG limitation
-above). nanoDNS is not bundled or
+primarily targets 14.23 no-TF and adds 14.20/14.22 FPKG profiles using the 14.23
+MSGBUF/A53 handler placement and alias-L2 bootstrap (the upstream
+`FPKG_FW_14_PLUS=1` default enables the 14.10/14.20/14.22/14.23 tables, and the
+v0.1.2 release was built with plain `make`; see the kstuff 14.20/14.22 FPKG
+support section above). nanoDNS is not bundled or
 served in future builds (see the rationale above). `tools/prepare.py` stages
 only
 the runtime ElNino subset into `site/elnino/`: it strips the logo line from
-`elnino/index.html`, omits `project-logo.png`, `README.md`, the debug boot
-duplicates (`src/native/boot.js`, `src/native/boot.original.js`) and PoC payload
-(`src/poc/payload.js`), stages the repo-owned overlay
-`elnino-overlay/payload-sender.js` as `elnino/src/payload-sender.js`, and
-patches only the staged `elnino/src/main.js` to load and call the sender after
-success; the `elnino/` submodule files are not modified. The staged set
-(including the overlay) must stay under 70 % of the SPIFFS partition budget. The pinned ElNino commit and staged file hashes go into
-`elnino.lock.json`, the same commit is recorded as `elnino_commit` in
-`payloads.lock.json`, both locks are packaged with the release, and the release
-tag includes the ElNino short commit (for example `...-elnino-34bfec1`).
+`elnino/index.html`, omits `project-logo.png`, `README.md`, `LICENSE` and
+`payloads/pldmgr_v0.6.6.elf`, the debug boot duplicates (`src/native/boot.js`,
+`src/native/boot.original.js`) and PoC payload (`src/poc/payload.js`), stages
+the repo-owned overlay `elnino-overlay/payload-sender.js` as
+`elnino/src/payload-sender.js`, and patches only the staged `elnino/src/main.js`
+to load and call the sender after success and return before upstream's online
+pldmgr autoload block; the `elnino/` submodule files are not modified. The
+staged set (including the overlay) must stay under 70 % of the SPIFFS
+partition budget. The pinned ElNino commit (`eb72762`, bumped from `34bfec1`)
+and staged file hashes go into `elnino.lock.json`, the same commit is recorded
+as `elnino_commit` in `payloads.lock.json`, both locks are packaged with the
+release, and the release tag includes the ElNino short commit (for example
+`...-elnino-eb72762`).
 
 Run `bash tools/check.sh` from the repository root before building. Full build
 and payload-pinning/publishing instructions are in [README.md](README.md).
@@ -201,14 +204,14 @@ via the **Build ESP32-S3 firmware** workflow and flash the new release. The full
 step-by-step procedure is under "Updating ElNino (new firmware support)" in the
 root [README.md](../../README.md) and
 [firmware/esp32s3/README.md](README.md). ElNino 14.x payload delivery is
-automatic and experimental: the staged overlay sender runs the temporary
-diagnostic sequence, waiting 15 seconds after success for `elfldr` and the
-console to settle, fetching `/send-payloads?file=hello_world.elf`, polling
-`/relay-status` until that relay reports `done` or `error`, pausing 10 seconds,
-then fetching `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.1) and
-polling its status too. `shadowmountplus.elf` stays bundled and allowlisted but
-is not auto-sent in this test build (manual only); `hello_world.elf` tests
-relay-completion timing and the 10-second pause. The board sends elfldr
+automatic and experimental: the staged overlay waits 15 seconds after success
+for `elfldr` and the console to settle, fetches `/send-payloads?file=kstuff.elf`
+(ElKerninoStuff 0.1.2), polls `/relay-status` until that relay reports `done` or
+`error`, pauses 10 seconds, then fetches
+`/send-payloads?file=shadowmountplus.elf` and polls its status too.
+`hello_world.elf` stays bundled for manual diagnostic use only. The staged build
+suppresses upstream ElNino's online Payload Manager auto-load so the page stays
+on the board relay; pldmgr is not staged. The board sends elfldr
 `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the console IP on port
 9021. The page has no post-boot native syscall/arena code (removed after
 CE-108262-9), and `/send-payloads` and `/relay-status` are also available for

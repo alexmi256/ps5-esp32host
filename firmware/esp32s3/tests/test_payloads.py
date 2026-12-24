@@ -67,6 +67,8 @@ class PayloadsTests(unittest.TestCase):
                 b"  await load_script('src/userland.js');\n"
                 b"  show_success();\n"
                 b"  logger.info(`pid = ${result.verdict}`);\n"
+                b"  const pmUrl = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';\n"
+                b"  window.location.href = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);\n"
                 b"}\n"
             ),
             "src/core.js": b"core",
@@ -84,6 +86,8 @@ class PayloadsTests(unittest.TestCase):
             "src/native/boot.js": b"duplicate boot",
             "src/native/boot.original.js": b"original boot",
             "src/poc/payload.js": b"payload",
+            "LICENSE": b"upstream license",
+            "payloads/pldmgr_v0.6.6.elf": b"\x7fELF fixture pldmgr",
         }
         self.elnino = self.repo / "elnino"
         for relative, data in {**self.elnino_static, **elnino_excluded}.items():
@@ -102,7 +106,10 @@ class PayloadsTests(unittest.TestCase):
             + len(self.elnino_index) - len(LOGO_LINE)
             + len(self.elnino_overlay)
             + len(b"  await load_script('src/payload-sender.js');\n"
-                  b"  await elnino_send_payloads();\n")
+                  b"  await elnino_send_payloads();\n"
+                  b"  // Offline ESP32 host: skip upstream Payload Manager autoload\n"
+                  b"  // (raw.githubusercontent.com is unreachable); keep our relay overlay active.\n"
+                  b"  return;\n")
         )
 
     def _write(self, path, data):
@@ -124,6 +131,8 @@ class PayloadsTests(unittest.TestCase):
         included = {path.relative_to(self.repo).as_posix()
                     for path in payloads.prepare.source_paths(self.repo)}
         for excluded in ("elnino/project-logo.png", "elnino/README.md",
+                         "elnino/LICENSE",
+                         "elnino/payloads/pldmgr_v0.6.6.elf",
                          "elnino/src/native/boot.js",
                          "elnino/src/native/boot.original.js",
                          "elnino/src/poc/payload.js"):
@@ -157,17 +166,17 @@ class PayloadsTests(unittest.TestCase):
         self.assertNotIn("nanodns", json.dumps(lock).lower())
         kstuff = entries["kstuff.elf"]
         self.assertEqual(kstuff["repo"], "Fenix46/kstuff-ng-14.23")
-        self.assertEqual(kstuff["tag"], "v0.1.1")
+        self.assertEqual(kstuff["tag"], "v0.1.2")
         self.assertEqual(kstuff["asset"], "kstuff.elf")
         self.assertEqual(kstuff["size"], 2071064)
         self.assertEqual(
             kstuff["sha256"],
-            "53eafcda618a825c5e55a9c19a18eee2d8f9741a0256631288cf9d3cd579e1cd",
+            "9f8a3524dfc21cb72f7b2c1dd4b07d94872edc60beaf09e67b1947b183954e2f",
         )
         self.assertTrue(kstuff["upstream_sha256"])
         self.assertEqual(
             kstuff["release_url"],
-            "https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.1",
+            "https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.2",
         )
         self.assertEqual(entries["shadowmountplus.elf"]["tag"], "1.7beta14a")
         self.assertEqual(entries["shadowmountplus.elf"]["asset"],
@@ -178,12 +187,12 @@ class PayloadsTests(unittest.TestCase):
         )
         self.assertEqual(
             lock["release_tag"],
-            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a-elnino-34bfec1",
+            "esp32-n16r8-kstuff-ng-v0.1.2-shadowmountplus-1.7beta14a-elnino-eb72762",
         )
 
     def test_summarize_tag_and_sources_include_elnino_short_sha(self):
         entries = [
-            {"label": "kstuff-ng", "tag": "v0.1.1", "size": 2071064},
+            {"label": "kstuff-ng", "tag": "v0.1.2", "size": 2071064},
             {"label": "ShadowMountPlus", "tag": "1.7beta14a", "size": 3667760},
         ]
         budget = 13565952
@@ -193,12 +202,12 @@ class PayloadsTests(unittest.TestCase):
         short = self.elnino_commit[:7]
         self.assertEqual(
             tag,
-            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a"
+            "esp32-n16r8-kstuff-ng-v0.1.2-shadowmountplus-1.7beta14a"
             f"-elnino-{short}",
         )
         self.assertEqual(
             sources,
-            "kstuff-ng v0.1.1 + ShadowMountPlus 1.7beta14a"
+            "kstuff-ng v0.1.2 + ShadowMountPlus 1.7beta14a"
             f" + ElNino {short}",
         )
         self.assertEqual(total, sum(entry["size"] for entry in entries))
@@ -212,7 +221,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertIn(f"{used:,} / {limit:,}", text)
 
     def test_summarize_rejects_combined_budget_overrun(self):
-        entries = [{"label": "kstuff-ng", "tag": "v0.1.1", "size": 1000}]
+        entries = [{"label": "kstuff-ng", "tag": "v0.1.2", "size": 1000}]
         with self.assertRaisesRegex(SystemExit, "budget"):
             payloads.summarize(entries, 1000, 0, self.elnino_commit)
 
@@ -602,7 +611,7 @@ class PayloadsTests(unittest.TestCase):
                 mock.patch.object(payloads, "fetch", side_effect=fake_fetch), \
                 contextlib.redirect_stdout(stdout):
             code = payloads.main([
-                "--kstuff", "v0.1.1",
+                "--kstuff", "v0.1.2",
                 "--shadowmountplus", "1.7beta14a",
                 "--payload-dir", str(payload_dir),
                 "--summary", str(summary),
@@ -612,7 +621,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         lock = json.loads(summary.read_text())
         expected_tag = (
-            "esp32-n16r8-kstuff-ng-v0.1.1-shadowmountplus-1.7beta14a"
+            "esp32-n16r8-kstuff-ng-v0.1.2-shadowmountplus-1.7beta14a"
             f"-elnino-{self.elnino_commit[:7]}"
         )
         self.assertEqual(lock["elnino_commit"], self.elnino_commit)
