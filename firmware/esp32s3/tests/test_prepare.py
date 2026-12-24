@@ -76,6 +76,8 @@ class PrepareTests(unittest.TestCase):
                 b"  const result = await fontranges_main();\r\n"
                 b"  show_success();\r\n"
                 b"  logger.info(`pid = ${result.verdict}`);\r\n"
+                b"  const pmUrl = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';\r\n"
+                b"  window.location.href = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);\r\n"
                 b"}\r\n"
             ),
             "src/core.js": b"core",
@@ -85,6 +87,8 @@ class PrepareTests(unittest.TestCase):
             "src/poc/payload.js": b"payload",
             "src/firmware/offsets/14.00.js": b"offsets",
             "src/firmware/calibration/14.00.js": b"calibration",
+            "LICENSE": b"upstream license",
+            "payloads/pldmgr_v0.6.6.elf": b"\x7fELF fixture pldmgr",
         }
         for relative, data in self.elnino_files.items():
             self._write(self.elnino / relative, data)
@@ -129,7 +133,8 @@ class PrepareTests(unittest.TestCase):
             "elnino/src/firmware/calibration/14.00.js",
             "elnino/src/payload-sender.js",
         })
-        for omitted in ("project-logo.png", "README.md", "src/native/boot.js",
+        for omitted in ("project-logo.png", "README.md", "LICENSE",
+                        "payloads/pldmgr_v0.6.6.elf", "src/native/boot.js",
                         "src/native/boot.original.js", "src/poc/payload.js"):
             self.assertFalse((site / "elnino" / omitted).exists(), omitted)
 
@@ -155,10 +160,17 @@ class PrepareTests(unittest.TestCase):
         ).replace(
             b"  logger.info(`pid = ${result.verdict}`);\r\n",
             b"  logger.info(`pid = ${result.verdict}`);\r\n"
-            b"  await elnino_send_payloads();\r\n",
+            b"  await elnino_send_payloads();\r\n"
+            b"  // Offline ESP32 host: skip upstream Payload Manager autoload\r\n"
+            b"  // (raw.githubusercontent.com is unreachable); keep our relay overlay active.\r\n"
+            b"  return;\r\n",
         )
-        self.assertEqual((site / "elnino" / "src" / "main.js").read_bytes(),
-                         expected_main)
+        staged_main = (site / "elnino" / "src" / "main.js").read_bytes()
+        self.assertEqual(staged_main, expected_main)
+        self.assertLess(staged_main.index(b"await elnino_send_payloads();"),
+                        staged_main.index(b"return;"))
+        self.assertLess(staged_main.index(b"return;"),
+                        staged_main.index(b"raw.githubusercontent.com/BreadJS/elnino"))
         self.assertEqual((self.elnino / "src" / "main.js").read_bytes(),
                          elnino_main)
 
@@ -220,6 +232,15 @@ class PrepareTests(unittest.TestCase):
             prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
         self.assertFalse((self.project / "site").exists())
 
+    def test_missing_main_js_pldmgr_anchor_raises_clear_error(self):
+        changed = self.elnino_files["src/main.js"].replace(
+            b"raw.githubusercontent.com/BreadJS/elnino", b"example.invalid")
+        self._write(self.elnino / "src" / "main.js", changed)
+        with self.assertRaisesRegex(
+                SystemExit, r"Payload Manager autoload.*upstream layout changed"):
+            prepare.prepare(project=self.project, repo=self.repo, generate_cert=False)
+        self.assertFalse((self.project / "site").exists())
+
     def test_missing_overlay_source_raises_clear_error(self):
         (self.project / "elnino-overlay" / "payload-sender.js").unlink()
         with self.assertRaisesRegex(SystemExit, "Missing or symlinked source"):
@@ -245,23 +266,21 @@ class PrepareTests(unittest.TestCase):
         self.assertNotIn("elnino_wait_for_elfldr", overlay)
         body = overlay[overlay.index("async function elnino_send_payloads()"):]
         initial = body.index("await elnino_sleep(ELNINO_INITIAL_DELAY_MS);")
-        hello = body.index("await elnino_request_payload('hello_world.elf');")
-        hello_done = body.index("await elnino_wait_for_relay('hello_world.elf');")
-        pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
         kstuff = body.index("await elnino_request_payload('kstuff.elf');")
         kstuff_done = body.index("await elnino_wait_for_relay('kstuff.elf');")
-        self.assertLess(initial, hello)
-        self.assertLess(hello, hello_done)
-        self.assertLess(hello_done, pause)
-        self.assertLess(pause, kstuff)
+        pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
+        shadow = body.index("await elnino_request_payload('shadowmountplus.elf');")
+        shadow_done = body.index("await elnino_wait_for_relay('shadowmountplus.elf');")
+        self.assertLess(initial, kstuff)
         self.assertLess(kstuff, kstuff_done)
-        self.assertNotIn("elnino_sleep", body[kstuff_done:])
+        self.assertLess(kstuff_done, pause)
+        self.assertLess(pause, shadow)
+        self.assertLess(shadow, shadow_done)
+        self.assertNotIn("elnino_sleep", body[shadow_done:])
         self.assertEqual(overlay.count("await elnino_request_payload('"), 2)
-        self.assertLess(
-            overlay.index("elnino_request_payload('hello_world.elf')"),
-            overlay.index("elnino_request_payload('kstuff.elf')"))
-        self.assertNotIn("elnino_request_payload('shadowmountplus.elf')", overlay)
-        self.assertNotIn("elnino_wait_for_relay('shadowmountplus.elf')", overlay)
+        self.assertNotIn("elnino_request_payload('hello_world.elf')", overlay)
+        self.assertNotIn("elnino_wait_for_relay('hello_world.elf')", overlay)
+        self.assertIn("hello_world.elf", overlay)
         self.assertIn("shadowmountplus.elf", overlay)
         self.assertNotIn("nanodns", overlay.lower())
         self.assertIn("await response.text()", overlay)
