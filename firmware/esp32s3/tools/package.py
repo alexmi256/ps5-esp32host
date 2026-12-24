@@ -37,9 +37,6 @@ def write_payload_lock(lock: Path, target: Path, variant: str) -> None:
         entry for entry in entries
         if not (isinstance(entry, dict) and entry.get("file") == SHADOWMOUNT_FILE)
     ]
-    if len(filtered) == len(entries):
-        raise SystemExit(f"payloads.lock.json has no {SHADOWMOUNT_FILE} entry to omit "
-                         f"for the {variant} variant.")
     data["payloads"] = filtered
     data["payload_bytes"] = sum(
         int(entry.get("size", 0)) for entry in filtered if isinstance(entry, dict)

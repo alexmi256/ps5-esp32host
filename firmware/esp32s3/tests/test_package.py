@@ -123,13 +123,18 @@ class PackageTests(unittest.TestCase):
         self.assertEqual([entry["file"] for entry in source["payloads"]],
                          ["kstuff.elf", "shadowmountplus.elf"])
 
-    def test_noshadowmount_requires_shadow_entry_in_source_lock(self):
+    def test_noshadowmount_accepts_already_filtered_source_lock(self):
         self.lock_data["payloads"] = [self.lock_entries[0]]
+        self.lock_data["payload_bytes"] = 2071064
         self._write(self.repo / "payloads" / "payloads.lock.json",
                     json.dumps(self.lock_data) + "\n")
-        with self.assertRaisesRegex(
-                SystemExit, r"has no shadowmountplus\.elf entry to omit"):
-            self._package("noshadowmount")
+        output, _ = self._package("noshadowmount")
+        lock = json.loads(
+            (self.project / "dist" / "payloads.lock.json").read_text())
+        self.assertEqual([entry["file"] for entry in lock["payloads"]],
+                         ["kstuff.elf"])
+        self.assertEqual(lock["payload_bytes"], 2071064)
+        self.assertIn("Variant: noshadowmount", output)
 
     def test_cli_accepts_variant_and_build_directory(self):
         args = package.parse_args([str(self.build), "--variant", "noshadowmount"])
