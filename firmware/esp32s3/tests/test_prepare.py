@@ -24,7 +24,10 @@ class PrepareTests(unittest.TestCase):
         self.project = self.repo / "firmware" / "esp32s3"
         self.project.mkdir(parents=True)
         shutil.copyfile(PROJECT / "partitions.csv", self.project / "partitions.csv")
-        self.overlay = b"async function elnino_send_payloads() {}\n"
+        self.overlay = (
+            b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];\n"
+            b"async function elnino_send_payloads() {}\n"
+        )
         self._write(self.project / "elnino-overlay" / "payload-sender.js",
                     self.overlay)
 
@@ -258,6 +261,9 @@ class PrepareTests(unittest.TestCase):
         self.assertIn("ELNINO_RELAY_POLL_INTERVAL_MS = 1000;", overlay)
         self.assertIn("ELNINO_RELAY_POLL_TIMEOUT_MS = 60000;", overlay)
         self.assertIn(
+            "const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];",
+            overlay)
+        self.assertIn(
             "await fetch('/send-payloads?file=' + encodeURIComponent(name), "
             "{cache: 'no-store'})", overlay)
         self.assertIn("'/relay-status?file=' + encodeURIComponent(name)", overlay)
@@ -266,18 +272,22 @@ class PrepareTests(unittest.TestCase):
         self.assertNotIn("elnino_wait_for_elfldr", overlay)
         body = overlay[overlay.index("async function elnino_send_payloads()"):]
         initial = body.index("await elnino_sleep(ELNINO_INITIAL_DELAY_MS);")
-        kstuff = body.index("await elnino_request_payload('kstuff.elf');")
-        kstuff_done = body.index("await elnino_wait_for_relay('kstuff.elf');")
+        loop = body.index(
+            "for (let index = 0; index < ELNINO_AUTO_PAYLOADS.length; index++)")
+        name = body.index("const name = ELNINO_AUTO_PAYLOADS[index];")
+        request = body.index("await elnino_request_payload(name);")
+        wait = body.index("await elnino_wait_for_relay(name);")
+        pause_if = body.index("if (index + 1 < ELNINO_AUTO_PAYLOADS.length)")
         pause = body.index("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);")
-        shadow = body.index("await elnino_request_payload('shadowmountplus.elf');")
-        shadow_done = body.index("await elnino_wait_for_relay('shadowmountplus.elf');")
-        self.assertLess(initial, kstuff)
-        self.assertLess(kstuff, kstuff_done)
-        self.assertLess(kstuff_done, pause)
-        self.assertLess(pause, shadow)
-        self.assertLess(shadow, shadow_done)
-        self.assertNotIn("elnino_sleep", body[shadow_done:])
-        self.assertEqual(overlay.count("await elnino_request_payload('"), 2)
+        self.assertLess(initial, loop)
+        self.assertLess(loop, name)
+        self.assertLess(name, request)
+        self.assertLess(request, wait)
+        self.assertLess(wait, pause_if)
+        self.assertLess(pause_if, pause)
+        self.assertEqual(body.count("await elnino_request_payload("), 1)
+        self.assertEqual(body.count("await elnino_wait_for_relay("), 1)
+        self.assertEqual(body.count("await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);"), 1)
         self.assertNotIn("elnino_request_payload('hello_world.elf')", overlay)
         self.assertNotIn("elnino_wait_for_relay('hello_world.elf')", overlay)
         self.assertIn("hello_world.elf", overlay)
@@ -286,6 +296,94 @@ class PrepareTests(unittest.TestCase):
         self.assertIn("await response.text()", overlay)
         self.assertIn("logger.error(elnino_error_text(error));", overlay)
         self.assertNotIn("Failed to queue kstuff.elf: ${", overlay)
+
+    def test_noshadowmount_omits_shadow_and_rewrites_overlay_list(self):
+        prepare.prepare(project=self.project, repo=self.repo, generate_cert=False,
+                        variant="noshadowmount")
+        site = self.project / "site"
+
+        staged = {path.relative_to(site).as_posix()
+                  for path in site.rglob("*") if path.is_file()}
+        self.assertEqual(staged, {
+            "index.html",
+            "src/app.js",
+            "offsets/1.00.js",
+            "payloads/elfldr-ps5-1360.elf",
+            "payloads/kexp_2026_05_25.bin",
+            "payloads/hello_world.elf",
+            "payloads/kstuff.elf",
+            "elnino/index.html",
+            "elnino/styles.css",
+            "elnino/elfldr.elf",
+            "elnino/src/main.js",
+            "elnino/src/core.js",
+            "elnino/src/native/boot.fast.js",
+            "elnino/src/firmware/offsets/14.00.js",
+            "elnino/src/firmware/calibration/14.00.js",
+            "elnino/src/payload-sender.js",
+        })
+        self.assertFalse((site / "payloads" / "shadowmountplus.elf").exists())
+        self.assertEqual((site / "payloads" / "kstuff.elf").read_bytes(),
+                         b"\x7fELF fixture kstuff")
+        self.assertEqual((site / "payloads" / "hello_world.elf").read_bytes(),
+                         b"\x7fELF fixture hello world")
+
+        staged_overlay = (site / "elnino" / "src" / "payload-sender.js").read_bytes()
+        expected_overlay = self.overlay.replace(
+            b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];",
+            b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf'];",
+        )
+        self.assertEqual(staged_overlay, expected_overlay)
+        self.assertNotIn(b"shadowmountplus.elf", staged_overlay)
+        self.assertEqual(
+            (self.project / "elnino-overlay" / "payload-sender.js").read_bytes(),
+            self.overlay)
+
+        manifest = json.loads((self.project / "build-manifest.json").read_text())
+        paths = {entry["path"] for entry in manifest}
+        self.assertEqual(paths, staged)
+        self.assertNotIn("payloads/shadowmountplus.elf", paths)
+        for entry in manifest:
+            data = (site / entry["path"]).read_bytes()
+            self.assertEqual(entry["bytes"], len(data), entry["path"])
+            self.assertEqual(entry["sha256"], hashlib.sha256(data).hexdigest(),
+                             entry["path"])
+        elnino_lock = json.loads((self.project / "elnino.lock.json").read_text())
+        overlay_entry = [entry for entry in elnino_lock["overlay_files"]
+                         if entry["path"] == "elnino/src/payload-sender.js"]
+        self.assertEqual(len(overlay_entry), 1)
+        self.assertEqual(overlay_entry[0]["sha256"],
+                         hashlib.sha256(staged_overlay).hexdigest())
+        self.assertEqual(overlay_entry[0]["bytes"], len(staged_overlay))
+
+    def test_noshadowmount_missing_overlay_anchor_fails_clear_error(self):
+        self._write(self.project / "elnino-overlay" / "payload-sender.js",
+                    b"async function elnino_send_payloads() {}\n")
+        with self.assertRaisesRegex(
+                SystemExit, r"ELNINO_AUTO_PAYLOADS.*payload-sender overlay"):
+            prepare.prepare(project=self.project, repo=self.repo,
+                            generate_cert=False, variant="noshadowmount")
+        self.assertFalse((self.project / "site").exists())
+
+    def test_unknown_variant_raises_clear_error(self):
+        with self.assertRaisesRegex(SystemExit, r"Unknown firmware variant"):
+            prepare.prepare(project=self.project, repo=self.repo,
+                            generate_cert=False, variant="bogus")
+        self.assertFalse((self.project / "site").exists())
+
+    def test_noshadowmount_overlay_patch_preserves_indent_and_eol(self):
+        data = (
+            b"class X {\r\n"
+            b"  const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];\r\n"
+            b"}\r\n"
+        )
+        patched = prepare.patch_elnino_overlay_auto_payloads(data)
+        self.assertEqual(
+            patched,
+            b"class X {\r\n"
+            b"  const ELNINO_AUTO_PAYLOADS = ['kstuff.elf'];\r\n"
+            b"}\r\n",
+        )
 
     def test_committed_and_upstream_payload_lists_omit_nanodns(self):
         self.assertNotIn("nanodns.elf", prepare.PAYLOADS)

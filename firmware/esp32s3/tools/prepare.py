@@ -10,6 +10,7 @@ staged file hashes are recorded in ``elnino.lock.json``. Repo-owned overlay
 files are staged into the ElNino tree (and the staged ``src/main.js`` is
 patched) without modifying the submodule.
 """
+import argparse
 import hashlib
 import ipaddress
 import json
@@ -25,6 +26,8 @@ PAYLOADS = ["elfldr-ps5-1360.elf", "kexp_2026_05_25.bin", "hello_world.elf",
             "shadowmountplus.elf", "kstuff.elf"]
 # Payloads fetched from upstream releases and pinned by payloads.lock.json.
 UPSTREAM = ("shadowmountplus.elf", "kstuff.elf")
+VARIANTS = ("full", "noshadowmount")
+SHADOWMOUNT_FILE = "shadowmountplus.elf"
 SITE_BUDGET_FRACTION = 0.70
 ELNINO_LOGO_LINE = b'<img class="project-logo" src="project-logo.png" alt="ElNino" />'
 ELNINO_EXCLUDED_JS = {
@@ -42,6 +45,19 @@ ELNINO_MAIN_SUCCESS_ANCHOR = b"logger.info(`pid = ${result.verdict}`);"
 # Upstream 379cc72/eb72762 auto-loads Payload Manager from raw.githubusercontent.com
 # via a top-level navigation. This offline ESP32 host suppresses that block.
 ELNINO_MAIN_PLDMGR_ANCHOR = b"raw.githubusercontent.com/BreadJS/elnino"
+ELNINO_OVERLAY_AUTO_PAYLOADS_ANCHOR = (
+    b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];"
+)
+ELNINO_OVERLAY_AUTO_PAYLOADS_NOSHADOW = (
+    b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf'];"
+)
+
+
+def validate_variant(variant):
+    if variant not in VARIANTS:
+        raise SystemExit(f"Unknown firmware variant {variant!r}; expected one of: "
+                         + ", ".join(VARIANTS))
+    return variant
 
 
 def web_partition_bytes(project=None):
@@ -53,7 +69,13 @@ def web_partition_bytes(project=None):
     raise SystemExit("partitions.csv has no 'web' partition")
 
 
-def payload_lock(repo=None):
+def variant_upstream(variant="full"):
+    validate_variant(variant)
+    return tuple(name for name in UPSTREAM
+                 if not (variant == "noshadowmount" and name == SHADOWMOUNT_FILE))
+
+
+def payload_lock(repo=None, variant="full"):
     repo = REPO if repo is None else repo
     lock_file = repo / "payloads" / "payloads.lock.json"
     if not lock_file.is_file():
@@ -61,7 +83,7 @@ def payload_lock(repo=None):
                          "'python tools/payloads.py' to fetch the bundled PS5 payloads.")
     lock = json.loads(lock_file.read_text(encoding="utf-8"))
     entries = {entry["file"]: entry for entry in lock.get("payloads", [])}
-    missing = [name for name in UPSTREAM if name not in entries]
+    missing = [name for name in variant_upstream(variant) if name not in entries]
     if missing:
         raise SystemExit("payloads.lock.json does not pin " + ", ".join(missing)
                          + "; rerun tools/payloads.py")
@@ -86,12 +108,16 @@ def elnino_overlay_paths(project):
             for source, staged in ELNINO_OVERLAY_FILES.items()]
 
 
-def source_paths(repo, project=None):
+def source_paths(repo, project=None, variant="full"):
+    validate_variant(variant)
     project = repo / "firmware" / "esp32s3" if project is None else project
     sources = [repo / "index.html"]
     for folder in ("src", "offsets"):
         sources.extend(sorted((repo / folder).rglob("*.js")))
-    sources.extend(repo / "payloads" / name for name in PAYLOADS)
+    for name in PAYLOADS:
+        if variant == "noshadowmount" and name == SHADOWMOUNT_FILE:
+            continue
+        sources.append(repo / "payloads" / name)
     sources.extend(elnino_sources(repo / "elnino"))
     sources.extend(source for source, _ in elnino_overlay_paths(project))
     return sources
@@ -182,30 +208,53 @@ def patch_elnino_main(data):
     return b"".join(patched)
 
 
-def staged_file_data(path, repo):
+def patch_elnino_overlay_auto_payloads(data):
+    """Limit the staged overlay auto-send list to kstuff for this variant."""
+    lines = data.splitlines(keepends=True)
+    matches = [index for index, line in enumerate(lines)
+               if line.strip() == ELNINO_OVERLAY_AUTO_PAYLOADS_ANCHOR]
+    if len(matches) != 1:
+        raise SystemExit("Expected exactly one ELNINO_AUTO_PAYLOADS line in "
+                         "the staged payload-sender overlay; repo overlay changed.")
+    index = matches[0]
+    line = lines[index]
+    body = line.rstrip(b"\r\n")
+    eol = line[len(body):]
+    indent = body[:len(body) - len(body.lstrip(b" \t"))]
+    lines[index] = indent + ELNINO_OVERLAY_AUTO_PAYLOADS_NOSHADOW + eol
+    return b"".join(lines)
+
+
+def staged_file_data(path, repo, variant="full", project=None):
     """Return the exact bytes that will be staged for ``path``."""
+    validate_variant(variant)
+    project = repo / "firmware" / "esp32s3" if project is None else project
     data = path.read_bytes()
-    relative = path.relative_to(repo).as_posix()
+    relative = staged_relative(path, repo, project).as_posix()
     if relative == "elnino/index.html":
         data = strip_elnino_logo(data)
     elif relative == ELNINO_MAIN_JS:
         data = patch_elnino_main(data)
+    elif relative == "elnino/src/payload-sender.js" and variant == "noshadowmount":
+        data = patch_elnino_overlay_auto_payloads(data)
     return data
 
 
-def prepare(project=None, repo=None, generate_cert=True):
+def prepare(project=None, repo=None, generate_cert=True, variant="full"):
+    validate_variant(variant)
     project = PROJECT if project is None else project
     repo = REPO if repo is None else repo
-    sources = source_paths(repo, project)
-    lock = payload_lock(repo)
+    sources = source_paths(repo, project, variant)
+    lock = payload_lock(repo, variant)
+    upstream = set(variant_upstream(variant))
     elnino_commit_id = elnino_commit(repo / "elnino")
     staged_sources = []
     size = 0
     for path in sources:
         if not path.is_file() or path.is_symlink():
             raise SystemExit("Missing or symlinked source: " + str(path))
-        data = staged_file_data(path, repo)
-        if path.name in UPSTREAM:
+        data = staged_file_data(path, repo, variant=variant, project=project)
+        if path.name in upstream:
             pinned = lock[path.name]
             if len(data) != pinned["size"] or hashlib.sha256(data).hexdigest() != pinned["sha256"]:
                 raise SystemExit(f"{path.name} does not match its pinned release "
@@ -236,7 +285,7 @@ def prepare(project=None, repo=None, generate_cert=True):
         target.write_bytes(data)
         entry = {"path": relative.as_posix(), "bytes": len(data),
                  "sha256": hashlib.sha256(data).hexdigest()}
-        if path.name in UPSTREAM:
+        if path.name in upstream:
             pinned = lock[path.name]
             entry["upstream"] = {key: pinned[key] for key in
                                  ("label", "repo", "tag", "asset", "release_url")}
@@ -252,10 +301,12 @@ def prepare(project=None, repo=None, generate_cert=True):
                    "overlay_files": sorted(overlay_files,
                                            key=lambda entry: entry["path"])}
     (project / "elnino.lock.json").write_text(json.dumps(elnino_lock, indent=2) + "\n")
-    versions = ", ".join(f"{lock[name]['label']} {lock[name]['tag']}" for name in UPSTREAM)
-    print(f"Staged {len(staged_sources)} files, {size:,} bytes of the {int(budget):,}-byte "
-          f"SPIFFS site budget ({size / budget:.0%}). Bundled payloads: {versions}. "
-          "Certificate ready.")
+    versions = ", ".join(
+        f"{lock[name]['label']} {lock[name]['tag']}" for name in variant_upstream(variant)
+    )
+    print(f"Variant {variant}: staged {len(staged_sources)} files, {size:,} bytes of the "
+          f"{int(budget):,}-byte SPIFFS site budget ({size / budget:.0%}). "
+          f"Bundled payloads: {versions}. Certificate ready.")
     if generate_cert:
         generate_certificate(project)
 
@@ -289,5 +340,13 @@ def generate_certificate(project=None):
     cert_file.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
 
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--variant", choices=VARIANTS, default="full",
+                        help="firmware variant to stage (default: full)")
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
-    prepare()
+    args = parse_args()
+    prepare(variant=args.variant)

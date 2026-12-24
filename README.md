@@ -190,6 +190,19 @@ host.
 committed directly rather than pinned in `payloads.lock.json`; it stays bundled
 for manual diagnostic payload-loading tests and is not auto-sent.
 
+The standard (`full`) release and build include ShadowMountPlus. An optional
+**no-ShadowMountPlus** variant (`variant=noshadowmount`) omits
+`payloads/shadowmountplus.elf` from the staged site, manifest, package lock and
+image, and patches the staged ElNino overlay's `ELNINO_AUTO_PAYLOADS` list to
+`['kstuff.elf']`, so ElNino auto-sends only kstuff (the 10-second pause is only
+inserted between multiple configured payloads). Build it from **Actions → Build
+ESP32-S3 firmware → Run workflow** with `variant=noshadowmount` and
+`publish=false` (publishing a non-full variant is refused; attach the resulting
+artifact to an existing release), or locally by adding `--variant noshadowmount`
+to `prepare.py`, `package.py` and `verify_package.py`. Its packaged
+`payloads.lock.json` drops the ShadowMountPlus entry and records kstuff-only
+`payload_bytes` (2,071,064), while keeping `static_bytes` and the ElNino commit.
+
 The bundled `kstuff.elf` is ElKerninoStuff `v0.1.2` from
 [`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.2)
 (2,071,064 bytes, SHA-256
@@ -270,10 +283,13 @@ published payload set is a no-op unless **force** is checked.
 Both upstream payloads plus the committed exploit files, `hello_world.elf`,
 site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
-70 % of it, and the combined staged set currently uses 7,990,847 bytes (about
-7.62 MiB: 5.47 MiB of upstream payloads, plus 2.15 MiB of committed site,
+70 % of it, and the combined full staged set currently uses 7,990,893 bytes
+(about 7.62 MiB: 5.47 MiB of upstream payloads, plus 2.15 MiB of committed site,
 exploit, hello_world and ElNino files; 84.1 % of that 70 % budget), leaving
-roughly 1.44 MiB under the budget before a layout change is needed.
+roughly 1.44 MiB under the budget before a layout change is needed. The
+`noshadowmount` variant drops `shadowmountplus.elf` and shortens the staged
+overlay line, using 4,323,110 bytes (about 4.12 MiB, 45.5 % of the same
+budget).
 
 ## Updating ElNino (new firmware support)
 
@@ -350,7 +366,10 @@ git submodule update --init --recursive
 Run `bash tools/check.sh` from the repository root before building. The check
 runs the DNS parser test, Python syntax checks and Python unit tests. Run
 `python firmware/esp32s3/tools/payloads.py` once to download the bundled
-payloads before the first local build. See the [ESP-IDF source-build instructions](firmware/esp32s3/README.md)
+payloads before the first local build. Add `--variant noshadowmount` to
+`prepare.py`, `package.py` and `verify_package.py` for the optional
+no-ShadowMountPlus image (the default `full` variant includes ShadowMountPlus).
+See the [ESP-IDF source-build instructions](firmware/esp32s3/README.md)
 for staging, pruning and packaging details.
 
 This repository packages the Relapse exploit for ESP32 hosting. Original project:

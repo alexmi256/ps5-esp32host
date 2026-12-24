@@ -162,9 +162,17 @@ git submodule update --init --recursive
 The image bundles `elfldr-ps5-1360.elf`, `kexp_2026_05_25.bin`,
 `hello_world.elf` (committed diagnostic payload built from `ps5-payload-sdk`
 `samples/hello_world`, GPL-3.0; sends a `Hello, world!` notification; bundled
-for manual diagnostics only), `shadowmountplus.elf` (auto-sent 10 s after
-kstuff's relay completes on ElNino), `kstuff.elf` (auto-sent first on ElNino),
-and the ElNino site with its exact upstream `elnino/elfldr.elf`. The bundled
+for manual diagnostics only), `shadowmountplus.elf` (standard `full` variant
+only; auto-sent 10 s after kstuff's relay completes on ElNino), `kstuff.elf`
+(auto-sent first on ElNino), and the ElNino site with its exact upstream
+`elnino/elfldr.elf`. An optional no-ShadowMountPlus build
+(`--variant noshadowmount`, or workflow input `variant=noshadowmount` with
+`publish=false`) omits `payloads/shadowmountplus.elf` from the staged site,
+manifest and packaged lock, patches the staged overlay
+`ELNINO_AUTO_PAYLOADS` list to `['kstuff.elf']` so only kstuff is auto-sent,
+and still produces the standard `ps5-host-n16r8.*` names. Publishing a
+non-full variant to a new release is refused; upload it to the existing full
+release instead. The normal release includes ShadowMountPlus. The bundled
 `kstuff.elf` is ElKerninoStuff `v0.1.2` from
 [`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.2)
 (2,071,064 bytes, SHA-256
