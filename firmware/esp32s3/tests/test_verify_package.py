@@ -31,7 +31,13 @@ class VerifyPackageTests(unittest.TestCase):
             for relative in verify_package.REQUIRED_ELNINO_FILES
         }
         self.elnino_files["src/main.js"] = b"fixture main"
-        self.payloads = {"kstuff.elf": b"\x7fELF fixture payload"}
+        self.elnino_files["src/payload-sender.js"] = (
+            b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];\n"
+        )
+        self.payloads = {
+            "kstuff.elf": b"\x7fELF fixture payload",
+            "shadowmountplus.elf": b"\x7fELF fixture shadow payload",
+        }
         self.committed_payloads = {
             "hello_world.elf": b"\x7fELF fixture hello world ioctl",
         }
@@ -51,6 +57,9 @@ class VerifyPackageTests(unittest.TestCase):
         elnino_site = self.site / "elnino"
         if elnino_site.exists():
             shutil.rmtree(elnino_site)
+        payloads_site = self.site / "payloads"
+        if payloads_site.exists():
+            shutil.rmtree(payloads_site)
         manifest = []
         elnino_lock_files = []
         for relative, data in self.elnino_files.items():
@@ -108,8 +117,115 @@ class VerifyPackageTests(unittest.TestCase):
             for name in verify_package.ZIP_MEMBERS:
                 archive.write(self.dist / name, name)
 
+    def _make_noshadowmount(self):
+        del self.payloads["shadowmountplus.elf"]
+        self.elnino_files["src/payload-sender.js"] = (
+            b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf'];\n"
+        )
+        self.rebuild()
+
     def test_passing_fixture(self):
         verify_package.verify(self.project)
+
+    def test_noshadowmount_package_passes(self):
+        self._make_noshadowmount()
+        verify_package.verify(self.project, variant="noshadowmount")
+
+    def test_full_missing_shadow_lock_fails(self):
+        self._make_noshadowmount()
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"payloads\.lock\.json is missing required payload "
+                r"shadowmountplus\.elf for variant full"):
+            verify_package.verify(self.project)
+
+    def test_full_shadow_missing_from_manifest_fails(self):
+        manifest_path = self.dist / "build-manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = [entry for entry in manifest
+                    if entry["path"] != "payloads/shadowmountplus.elf"]
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n",
+                                 encoding="utf-8")
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"payload payloads/shadowmountplus\.elf is missing from "
+                r"build-manifest\.json"):
+            verify_package.verify(self.project)
+
+    def test_noshadowmount_shadow_in_dist_lock_fails(self):
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"payloads\.lock\.json must not include shadowmountplus\.elf "
+                r"for variant noshadowmount"):
+            verify_package.verify(self.project, variant="noshadowmount")
+
+    def test_noshadowmount_shadow_in_manifest_fails(self):
+        self._make_noshadowmount()
+        manifest_path = self.dist / "build-manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest.append({"path": "payloads/shadowmountplus.elf", "bytes": 1,
+                         "sha256": "0" * 64})
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n",
+                                 encoding="utf-8")
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"build-manifest\.json must not include "
+                r"payloads/shadowmountplus\.elf for variant noshadowmount"):
+            verify_package.verify(self.project, variant="noshadowmount")
+
+    def test_noshadowmount_shadow_in_site_fails(self):
+        self._make_noshadowmount()
+        self._write(self.site / "payloads" / "shadowmountplus.elf",
+                    b"\x7fELF stray shadow")
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"staged site must not include "
+                r"payloads/shadowmountplus\.elf for variant noshadowmount"):
+            verify_package.verify(self.project, variant="noshadowmount")
+
+    def test_noshadowmount_overlay_auto_sends_shadow_fails(self):
+        del self.payloads["shadowmountplus.elf"]
+        self.elnino_files["src/payload-sender.js"] = (
+            b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];\n"
+        )
+        self.rebuild()
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"noshadowmount variant ElNino auto payloads"):
+            verify_package.verify(self.project, variant="noshadowmount")
+
+    def test_full_overlay_missing_shadow_auto_send_fails(self):
+        self.elnino_files["src/payload-sender.js"] = (
+            b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf'];\n"
+        )
+        self.rebuild()
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"full variant ElNino auto payloads"):
+            verify_package.verify(self.project)
+
+    def test_noshadowmount_missing_payload_sender_fails(self):
+        del self.elnino_files["src/payload-sender.js"]
+        del self.payloads["shadowmountplus.elf"]
+        self.rebuild()
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"missing required overlay file in "
+                r"elnino\.lock\.json: elnino/src/payload-sender\.js"):
+            verify_package.verify(self.project, variant="noshadowmount")
+
+    def test_noshadowmount_missing_required_elnino_file_fails(self):
+        del self.elnino_files["src/native/boot.fast.js"]
+        del self.payloads["shadowmountplus.elf"]
+        self.elnino_files["src/payload-sender.js"] = (
+            b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf'];\n"
+        )
+        self.rebuild()
+        with self.assertRaisesRegex(
+                verify_package.PackageVerificationError,
+                r"missing required ElNino file: "
+                r"elnino/src/native/boot\.fast\.js"):
+            verify_package.verify(self.project, variant="noshadowmount")
 
     def test_missing_elnino_file_fails(self):
         (self.site / "elnino" / "src" / "main.js").unlink()

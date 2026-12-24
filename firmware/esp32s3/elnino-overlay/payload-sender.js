@@ -7,6 +7,7 @@ const ELNINO_INITIAL_DELAY_MS = 15000;
 const ELNINO_PAYLOAD_PAUSE_MS = 10000;
 const ELNINO_RELAY_POLL_INTERVAL_MS = 1000;
 const ELNINO_RELAY_POLL_TIMEOUT_MS = 60000;
+const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];
 
 function elnino_error_text(error) {
   return error && error.message ? error.message : String(error);
@@ -100,31 +101,29 @@ async function elnino_wait_for_relay(name) {
 async function elnino_send_payloads() {
   logger.info('Automatic payload sender starting.');
   try {
-    // Restored auto-send sequence: kstuff.elf, wait for its relay to complete,
-    // pause 10 seconds, then shadowmountplus.elf and wait for that relay too.
-    // hello_world.elf remains bundled for manual diagnostics only.
+    // Auto-send each configured payload in order, waiting for its relay to
+    // complete before pausing and moving to the next one. hello_world.elf
+    // remains bundled for manual diagnostics only.
     logger.info(
       `Waiting ${ELNINO_INITIAL_DELAY_MS / 1000} seconds after jailbreak success before contacting the board...`
     );
     await elnino_sleep(ELNINO_INITIAL_DELAY_MS);
 
-    try {
-      await elnino_request_payload('kstuff.elf');
-      await elnino_wait_for_relay('kstuff.elf');
-    } catch (error) {
-      logger.error(elnino_error_text(error));
-    }
+    for (let index = 0; index < ELNINO_AUTO_PAYLOADS.length; index++) {
+      const name = ELNINO_AUTO_PAYLOADS[index];
+      try {
+        await elnino_request_payload(name);
+        await elnino_wait_for_relay(name);
+      } catch (error) {
+        logger.error(elnino_error_text(error));
+      }
 
-    // Measure the pause from kstuff's elfldr download/spawn completion, not
-    // from when the board accepted the queue request.
-    logger.info(`Pausing ${ELNINO_PAYLOAD_PAUSE_MS / 1000} seconds before the next payload...`);
-    await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);
-
-    try {
-      await elnino_request_payload('shadowmountplus.elf');
-      await elnino_wait_for_relay('shadowmountplus.elf');
-    } catch (error) {
-      logger.error(elnino_error_text(error));
+      if (index + 1 < ELNINO_AUTO_PAYLOADS.length) {
+        // Measure the pause from the payload's elfldr download/spawn
+        // completion, not from when the board accepted the queue request.
+        logger.info(`Pausing ${ELNINO_PAYLOAD_PAUSE_MS / 1000} seconds before the next payload...`);
+        await elnino_sleep(ELNINO_PAYLOAD_PAUSE_MS);
+      }
     }
 
     logger.info('Automatic payload sender finished.');

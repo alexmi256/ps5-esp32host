@@ -9,6 +9,7 @@ agree on the same commit, file set, sizes, and hashes.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import sys
@@ -47,6 +48,21 @@ EXCLUDED_ELNINO_FILES = (
     "src/native/boot.original.js",
     "src/poc/payload.js",
 )
+VARIANTS = ("full", "noshadowmount")
+SHADOWMOUNT_FILE = "shadowmountplus.elf"
+REQUIRED_PAYLOAD_FILES = {
+    "full": ("kstuff.elf", SHADOWMOUNT_FILE),
+    "noshadowmount": ("kstuff.elf",),
+}
+FORBIDDEN_PAYLOAD_FILES = {
+    "full": (),
+    "noshadowmount": (SHADOWMOUNT_FILE,),
+}
+EXPECTED_AUTO_PAYLOADS = {
+    "full": ["kstuff.elf", SHADOWMOUNT_FILE],
+    "noshadowmount": ["kstuff.elf"],
+}
+ELNINO_AUTO_PAYLOADS_PREFIX = "const ELNINO_AUTO_PAYLOADS = "
 
 
 class PackageVerificationError(Exception):
@@ -108,7 +124,44 @@ def check_zip(dist: Path) -> None:
             f"zip members differ: expected {expected}, got {names}")
 
 
-def verify(project: Path | None = None) -> None:
+def check_auto_payloads(overlay: bytes, variant: str) -> None:
+    try:
+        text = overlay.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise PackageVerificationError(
+            f"staged ElNino overlay is not UTF-8: {error}"
+        ) from error
+    matches = [line.strip() for line in text.splitlines()
+               if line.strip().startswith(ELNINO_AUTO_PAYLOADS_PREFIX)]
+    require(len(matches) == 1,
+            "staged ElNino overlay must contain exactly one "
+            "ELNINO_AUTO_PAYLOADS line")
+    line = matches[0]
+    require(line.endswith(";"),
+            "staged ElNino overlay ELNINO_AUTO_PAYLOADS line must end with ';'")
+    literal = line[len(ELNINO_AUTO_PAYLOADS_PREFIX):-1].strip()
+    try:
+        parsed = ast.literal_eval(literal)
+    except (SyntaxError, ValueError) as error:
+        raise PackageVerificationError(
+            f"staged ElNino overlay has an invalid ELNINO_AUTO_PAYLOADS list: {line!r}"
+        ) from error
+    require(isinstance(parsed, list)
+            and all(isinstance(name, str) for name in parsed),
+            f"staged ElNino overlay ELNINO_AUTO_PAYLOADS is not a string list: {line!r}")
+    expected = EXPECTED_AUTO_PAYLOADS[variant]
+    require(parsed == expected,
+            f"{variant} variant ElNino auto payloads {parsed!r} do not match "
+            f"expected {expected!r}")
+    if variant == "noshadowmount":
+        require(SHADOWMOUNT_FILE not in text,
+                "noshadowmount variant staged ElNino overlay still references "
+                f"{SHADOWMOUNT_FILE}")
+
+
+def verify(project: Path | None = None, variant: str = "full") -> None:
+    require(variant in VARIANTS,
+            f"unknown firmware variant {variant!r}; expected one of {VARIANTS}")
     project = PROJECT if project is None else Path(project)
     dist = project / "dist"
     site = project / "site"
@@ -120,11 +173,36 @@ def verify(project: Path | None = None) -> None:
     manifest = read_json(dist / "build-manifest.json", "build manifest")
     require(isinstance(manifest, list), "build-manifest.json must contain a list")
     staged = {entry["path"]: entry for entry in manifest}
-    for entry in lock.get("payloads", []):
+    payload_entries = lock.get("payloads", [])
+    require(isinstance(payload_entries, list),
+            "payloads.lock.json must contain a payloads list")
+    for entry in payload_entries:
+        require(isinstance(entry, dict) and isinstance(entry.get("file"), str),
+                "payloads.lock.json contains a malformed payloads entry")
+    locked_names = {entry["file"] for entry in payload_entries}
+    for required in REQUIRED_PAYLOAD_FILES[variant]:
+        require(required in locked_names,
+                f"payloads.lock.json is missing required payload {required} "
+                f"for variant {variant}")
+    for forbidden in FORBIDDEN_PAYLOAD_FILES[variant]:
+        require(forbidden not in locked_names,
+                f"payloads.lock.json must not include {forbidden} "
+                f"for variant {variant}")
+    for entry in payload_entries:
         path = "payloads/" + entry["file"]
         require(path in staged, f"payload {path} is missing from build-manifest.json")
         require(staged[path]["sha256"] == entry["sha256"],
                 f"payload {path} sha256 does not match payloads.lock.json")
+    for required in REQUIRED_PAYLOAD_FILES[variant]:
+        path = "payloads/" + required
+        require(path in staged, f"payload {path} is missing from build-manifest.json")
+        require((site / path).is_file(), f"missing staged payload file: {path}")
+    for forbidden in FORBIDDEN_PAYLOAD_FILES[variant]:
+        path = "payloads/" + forbidden
+        require(path not in staged,
+                f"build-manifest.json must not include {path} for variant {variant}")
+        require(not (site / path).exists(),
+                f"staged site must not include {path} for variant {variant}")
 
     elnino_commit = lock.get("elnino_commit", "")
     require(isinstance(elnino_commit, str) and len(elnino_commit) == 40
@@ -196,6 +274,12 @@ def verify(project: Path | None = None) -> None:
         require(not (site / "elnino" / excluded).exists(),
                 f"excluded ElNino file is present: elnino/{excluded}")
 
+    overlay_path = site / "elnino" / "src" / "payload-sender.js"
+    require(overlay_path.is_file(),
+            "missing required ElNino file: elnino/src/payload-sender.js")
+    check_auto_payloads(overlay_path.read_bytes(), variant)
+
+    print(f"Variant: {variant}")
     print("payload lock matches staged files:", lock.get("release_tag"))
     print("ElNino lock matches staged files:", elnino_commit[:7],
           f"({len(elnino_files)} files)")
@@ -205,13 +289,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default=str(PROJECT),
                         help="firmware project directory containing dist/ and site/")
+    parser.add_argument("--variant", choices=VARIANTS, default="full",
+                        help="firmware variant to verify (default: full)")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        verify(Path(args.project))
+        verify(Path(args.project), args.variant)
     except PackageVerificationError as error:
         print(f"package verification failed: {error}", file=sys.stderr)
         return 1

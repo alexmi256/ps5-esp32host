@@ -17,6 +17,13 @@ on:
         description: "drakmor/ShadowMountPlus release tag (empty = newest release, including prerelease/beta)"
         type: string
         default: ""
+      variant:
+        description: "Firmware variant (noshadowmount omits ShadowMountPlus and cannot be published)"
+        type: choice
+        options:
+          - full
+          - noshadowmount
+        default: full
       publish:
         description: "Publish a GitHub release with the flashable image"
         type: boolean
@@ -60,6 +67,8 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.4.2
+    env:
+      VARIANT: ${{ inputs.variant || 'full' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,7 +102,7 @@ jobs:
 
       - name: Stage site and TLS identity
         working-directory: firmware/esp32s3
-        run: python tools/prepare.py
+        run: python tools/prepare.py --variant "$VARIANT"
 
       - name: Build firmware
         working-directory: firmware/esp32s3
@@ -103,21 +112,27 @@ jobs:
 
       - name: Package flashable image
         working-directory: firmware/esp32s3
-        run: python tools/package.py
+        run: python tools/package.py --variant "$VARIANT"
 
       - name: Verify the package
         working-directory: firmware/esp32s3
-        run: python tools/verify_package.py
+        run: python tools/verify_package.py --variant "$VARIANT"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ps5-host-n16r8-${{ github.sha }}
+          name: ps5-host-n16r8-${{ github.sha }}${{ inputs.variant == 'noshadowmount' && '-noshadowmount' || '' }}
           path: firmware/esp32s3/dist/
           retention-days: 30
 
+      - name: Refuse publishing non-full variant
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant != 'full'
+        run: |
+          echo "::error::Firmware variant '${{ inputs.variant }}' cannot be published as a new release; dispatch with publish=false and attach the artifact to the existing full release." >&2
+          exit 1
+
       - name: Publish release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
         working-directory: firmware/esp32s3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -96,7 +96,14 @@ py flash.py --port COM5
 Replace `COM5` with the board's port from Device Manager. Use a USB data cable.
 The package contains the complete firmware and website; no Raspberry Pi,
 Docker, or separate Python web server is needed while the board is running.
-Only use this image on the ESP32-S3 N16R8 configuration described above.
+Only use this image on the ESP32-S3 N16R8 configuration described above. The
+standard `full` release includes ShadowMountPlus (`shadowmountplus.elf`) and
+auto-sends it after kstuff on ElNino. An optional **no-ShadowMountPlus** variant
+(`variant=noshadowmount`) omits that payload and auto-sends only kstuff; it is
+built from the workflow with `variant=noshadowmount` and `publish=false`, or
+locally with `--variant noshadowmount` on `prepare.py`, `package.py` and
+`verify_package.py`. The workflow refuses to publish a non-full variant as a
+new release; attach its artifact to an existing full release instead.
 
 ![Verified firmware write on an ESP32-S3 N16R8](docs/flash-success.png)
 
@@ -128,6 +135,15 @@ idf.py build
 python tools/package.py
 ```
 
+To build the optional no-ShadowMountPlus image instead, add
+`--variant noshadowmount` to `prepare.py`, `package.py` and
+`verify_package.py` (the default `full` variant keeps ShadowMountPlus). Both
+variants keep the standard `ps5-host-n16r8.*` package filenames; the variant
+omits `payloads/shadowmountplus.elf` from the staged site/manifest and filters
+it out of the packaged `payloads.lock.json` (with `payload_bytes` recomputed for
+kstuff only, 2,071,064 bytes), and patches the staged overlay's
+`ELNINO_AUTO_PAYLOADS` list to `['kstuff.elf']`.
+
 Under **PS5 offline host**, optionally change SSID/password/channel in menuconfig.
 The defaults configure 16 MB QIO flash and 8 MB octal PSRAM. `prepare.py` uses
 the `cryptography` module supplied by the ESP-IDF Python environment to create
@@ -137,7 +153,7 @@ files:
 - `elfldr-ps5-1360.elf`
 - `kexp_2026_05_25.bin`
 - `hello_world.elf` (bundled diagnostic payload; manual diagnostics only)
-- `shadowmountplus.elf` (auto-sent 10 seconds after kstuff's relay completes)
+- `shadowmountplus.elf` (full variant only; auto-sent 10 seconds after kstuff's relay completes)
 - `kstuff.elf` (auto-sent first after the 15-second settle delay)
 - the pruned ElNino runtime from the `elnino/` submodule under `elnino/`
   (`index.html`, `styles.css`, the exact upstream `elfldr.elf`, and runtime
@@ -233,7 +249,11 @@ the payloads, stage, build, package, verify the zip and image, and upload
 `dist/` as a workflow artifact.
 
 Trigger it from **Actions → Build ESP32-S3 firmware → Run workflow** when a
-payload project publishes a release. The release tag enumerates the payload set
+payload project publishes a release. The `variant` input defaults to `full`
+(including ShadowMountPlus); choose `noshadowmount` with `publish=false` to
+build an artifact without ShadowMountPlus, and upload it alongside the existing
+full release. Publishing a non-full variant as a new tag is refused. The
+release tag enumerates the payload set
 and includes the ElNino short commit as a suffix (for example
 `esp32-n16r8-kstuff-ng-v0.1.2-shadowmountplus-1.7beta14a-elnino-eb72762`),
 so the same set is never published twice unless **force** is checked. Pushes to
@@ -241,10 +261,12 @@ so the same set is never published twice unless **force** is checked. Pushes to
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse
-to exceed 70 % of it; the current combined staged set uses 7,990,847 bytes
+to exceed 70 % of it; the current combined full staged set uses 7,990,893 bytes
 (about 7.62 MiB: 5.47 MiB of upstream payloads plus 2.15 MiB of committed
-site, exploit, hello_world and ElNino files; 84.1 % of that 70 % budget).
-Moving past that limit means shrinking a payload, dropping one, or changing
+site, exploit, hello_world and ElNino files; 84.1 % of that 70 % budget). The
+`noshadowmount` variant omits ShadowMountPlus and shortens the staged overlay
+line, using 4,323,110 bytes (about 4.12 MiB, 45.5 % of the same budget).
+Moving past the full limit means shrinking a payload, dropping one, or changing
 `partitions.csv` and the app partition size together.
 
 The merged image and ZIP are written under `dist/`. Or flash directly from the
