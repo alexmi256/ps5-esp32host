@@ -111,12 +111,17 @@ The package contains the complete firmware and website; no Raspberry Pi,
 Docker, or separate Python web server is needed while the board is running.
 Only use this image on the ESP32-S3 N16R8 configuration described above. The
 standard `full` release includes ShadowMountPlus (`shadowmountplus.elf`) and
-auto-sends it after kstuff on ElNino. An optional **no-ShadowMountPlus** variant
-(`variant=noshadowmount`) omits that payload and auto-sends only kstuff; it is
-built from the workflow with `variant=noshadowmount` and `publish=false`, or
-locally with `--variant noshadowmount` on `prepare.py`, `package.py` and
-`verify_package.py`. The workflow refuses to publish a non-full variant as a
-new release; attach its artifact to an existing full release instead.
+auto-sends it after kstuff on ElNino. Every published full release also
+automatically includes the **no-ShadowMountPlus** variant built from the same
+commit and payload pins as `ps5-host-n16r8-noshadowmount.zip`,
+`ps5-host-n16r8-noshadowmount.bin` and `SHA256SUMS-noshadowmount`. That variant
+(`variant=noshadowmount`) omits ShadowMountPlus and auto-sends only kstuff; a
+variant-only build is still available from the workflow with
+`variant=noshadowmount` and `publish=false`, or locally with `--variant
+noshadowmount` on `prepare.py`, `package.py` and `verify_package.py`. The
+workflow refuses to publish a non-full variant as a new release; the normal
+full release includes both variants automatically, so no manual asset upload is
+needed.
 
 ![Verified firmware write on an ESP32-S3 N16R8](docs/flash-success.png)
 
@@ -151,11 +156,13 @@ python tools/package.py
 To build the optional no-ShadowMountPlus image instead, add
 `--variant noshadowmount` to `prepare.py`, `package.py` and
 `verify_package.py` (the default `full` variant keeps ShadowMountPlus). Both
-variants keep the standard `ps5-host-n16r8.*` package filenames; the variant
-omits `payloads/shadowmountplus.elf` from the staged site/manifest and filters
-it out of the packaged `payloads.lock.json` (with `payload_bytes` recomputed for
-kstuff only, 2,031,528 bytes), and patches the staged overlay's
-`ELNINO_AUTO_PAYLOADS` list to `['kstuff.elf']`.
+variants keep the standard `ps5-host-n16r8.*` package filenames locally; the
+variant omits `payloads/shadowmountplus.elf` from the staged site/manifest and
+filters it out of the packaged `payloads.lock.json` (with `payload_bytes`
+recomputed for kstuff only, 2,031,528 bytes), and patches the staged overlay's
+`ELNINO_AUTO_PAYLOADS` list to `['kstuff.elf']`. Published releases rename the
+variant assets to `ps5-host-n16r8-noshadowmount.*` and automatically include
+them alongside the full assets.
 
 Under **PS5 offline host**, optionally change SSID/password/channel in menuconfig.
 The defaults configure 16 MB QIO flash and 8 MB octal PSRAM. `prepare.py` uses
@@ -263,10 +270,12 @@ the payloads, stage, build, package, verify the zip and image, and upload
 
 Trigger it from **Actions → Build ESP32-S3 firmware → Run workflow** when a
 payload project publishes a release. The `variant` input defaults to `full`
-(including ShadowMountPlus); choose `noshadowmount` with `publish=false` to
-build an artifact without ShadowMountPlus, and upload it alongside the existing
-full release. Publishing a non-full variant as a new tag is refused. The
-release tag enumerates the payload set
+(including ShadowMountPlus); a published full run builds both the full image
+and the no-ShadowMountPlus variant in the same job and publishes both asset
+sets in the same GitHub release automatically. Choose `noshadowmount` with
+`publish=false` only for a variant-only artifact build without publishing.
+Publishing a non-full variant as a new tag is refused. The release tag
+enumerates the payload set
 and includes the ElNino short commit as a suffix (for example
 `esp32-n16r8-kstuff-ng-v0.1.3-shadowmountplus-1.7beta14a-elnino-8f31ebd`),
 so the same set is never published twice unless **force** is checked. Pushes to
@@ -316,7 +325,7 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) adds support for a new 
 
    Confirm the pruned ElNino staging still stays under 70 % of the `web` SPIFFS partition. If upstream adds or removes runtime files, review `tools/prepare.py`'s ElNino selection (`elnino_sources`), logo strip, `main.js` overlay patch anchors (including the upstream pldmgr autoload URL anchor used to suppress online Payload Manager loading) and `ELNINO_EXCLUDED_JS` exclusions, and inspect `elnino.lock.json`. Package verification (`tools/verify_package.py`) checks that the manifest, lock and staged files agree by hash and enforces the required/excluded ElNino path lists (including the payload-sender overlay).
 
-4. **Publish and flash.** Push a PR first: CI builds, packages and verifies the image and uploads a workflow artifact, but does not publish. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow** with the two payload tag inputs empty to take each project's newest release, including ShadowMountPlus prerelease betas (fill one in only to pin or roll back a payload). The new release tag ends with the new `-elnino-<short-sha>`. Download the release ZIP and flash it as described in [FLASHING.md](FLASHING.md), or flash the `.bin` at `0x0`.
+4. **Publish and flash.** Push a PR first: CI builds, packages and verifies the image and uploads a workflow artifact, but does not publish. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow** with the two payload tag inputs empty to take each project's newest release, including ShadowMountPlus prerelease betas (fill one in only to pin or roll back a payload). The new release tag ends with the new `-elnino-<short-sha>` and the release automatically includes both the full and no-ShadowMountPlus variants. Download the release ZIP and flash it as described in [FLASHING.md](FLASHING.md), or flash the `.bin` at `0x0`.
 
 ElNino 14.x payload delivery is automatic and experimental: the staged overlay
 sender waits 15 seconds after success for `elfldr` and the console to settle,

@@ -5,13 +5,19 @@ Uses only the standard library so CI needs no third-party action. Release notes
 are generated from the payload lock (which upstream releases are baked in) and
 the packaged ``SHA256SUMS``. The release is read back after upload and every
 asset is checked for name and size before the script reports success.
+
+An optional ``--variant-dist`` directory uploads the no-ShadowMountPlus package
+from the same release run as renamed assets with its own checksum file and
+release-notes section.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import mimetypes
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -22,6 +28,46 @@ from pathlib import Path
 API = "https://api.github.com"
 USER_AGENT = "ps5-esp32host-release"
 PROJECT = Path(__file__).resolve().parents[1]
+VARIANT_IMAGE = "ps5-host-n16r8.bin"
+VARIANT_ARCHIVE = "ps5-host-n16r8.zip"
+DEFAULT_VARIANT_NAME = "noshadowmount"
+VARIANT_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+class Upload:
+    def __init__(self, name: str, path: Path | None = None,
+                 data: bytes | None = None):
+        self.name = name
+        self.path = path
+        self.data = data
+
+    def read(self) -> bytes:
+        if self.data is not None:
+            return self.data
+        assert self.path is not None
+        return self.path.read_bytes()
+
+    def size(self) -> int:
+        if self.data is not None:
+            return len(self.data)
+        assert self.path is not None
+        return self.path.stat().st_size
+
+
+class VariantPlan:
+    def __init__(self, name: str, heading: str, uploads: tuple[Upload, ...],
+                 bin_name: str, zip_name: str, bin_sha256: str,
+                 zip_sha256: str, payload_bytes: int | None,
+                 payload_count: int | None):
+        self.name = name
+        self.heading = heading
+        self.uploads = uploads
+        self.bin_name = bin_name
+        self.zip_name = zip_name
+        self.bin_sha256 = bin_sha256
+        self.zip_sha256 = zip_sha256
+        self.payload_bytes = payload_bytes
+        self.payload_count = payload_count
 
 
 def call(method: str, url: str, token: str, payload: dict | None = None,
@@ -95,6 +141,125 @@ def notes(lock: dict, checksums: str, repo: str, sha: str) -> str:
     return "\n".join(lines)
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def validate_variant_name(name: str) -> str:
+    if not VARIANT_NAME_PATTERN.fullmatch(name):
+        raise SystemExit(
+            f"invalid variant name {name!r}; use letters, digits, '.', '_' or '-'")
+    return name
+
+
+def variant_heading(name: str) -> str:
+    if name == DEFAULT_VARIANT_NAME:
+        return "No-ShadowMountPlus variant"
+    return f"{name} variant"
+
+
+def variant_marker(name: str) -> str:
+    return f"<!-- firmware-variant: {name} -->"
+
+
+def variant_plan(variant_dist: Path, variant_name: str) -> VariantPlan:
+    validate_variant_name(variant_name)
+    if not variant_dist.is_dir():
+        raise SystemExit(f"no variant package directory at {variant_dist}")
+    missing = [name for name in (VARIANT_IMAGE, VARIANT_ARCHIVE)
+               if not (variant_dist / name).is_file()]
+    if missing:
+        raise SystemExit(f"variant package {variant_dist} is missing "
+                         + ", ".join(missing))
+    image = variant_dist / VARIANT_IMAGE
+    archive = variant_dist / VARIANT_ARCHIVE
+    bin_name = f"ps5-host-n16r8-{variant_name}.bin"
+    zip_name = f"ps5-host-n16r8-{variant_name}.zip"
+    bin_sha256 = sha256_file(image)
+    zip_sha256 = sha256_file(archive)
+    sums = f"{bin_sha256}  {bin_name}\n{zip_sha256}  {zip_name}\n".encode("ascii")
+    payload_bytes = None
+    payload_count = None
+    lock_path = variant_dist / "payloads.lock.json"
+    if lock_path.is_file():
+        try:
+            lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise SystemExit(f"invalid variant payload lock {lock_path}: {error}") from error
+        entries = lock.get("payloads") if isinstance(lock, dict) else None
+        if isinstance(entries, list):
+            payload_count = len(entries)
+        value = lock.get("payload_bytes") if isinstance(lock, dict) else None
+        if isinstance(value, int) and not isinstance(value, bool):
+            payload_bytes = value
+        elif isinstance(entries, list):
+            sizes = [entry.get("size") for entry in entries if isinstance(entry, dict)]
+            if all(isinstance(size, int) and not isinstance(size, bool) for size in sizes):
+                payload_bytes = sum(sizes)
+    uploads = (
+        Upload(bin_name, path=image),
+        Upload(zip_name, path=archive),
+        Upload(f"SHA256SUMS-{variant_name}", data=sums),
+    )
+    return VariantPlan(
+        name=variant_name,
+        heading=variant_heading(variant_name),
+        uploads=uploads,
+        bin_name=bin_name,
+        zip_name=zip_name,
+        bin_sha256=bin_sha256,
+        zip_sha256=zip_sha256,
+        payload_bytes=payload_bytes,
+        payload_count=payload_count,
+    )
+
+
+def variant_section(plan: VariantPlan) -> str:
+    if plan.payload_bytes is not None:
+        payload_note = f"`payload_bytes` {plan.payload_bytes:,}"
+        if plan.payload_count is not None:
+            suffix = "payload" if plan.payload_count == 1 else "payloads"
+            payload_note += f", {plan.payload_count} {suffix}"
+    else:
+        payload_note = "its kstuff-only lock"
+    lines = [
+        f"### {plan.heading}",
+        "",
+        "Same firmware **without the bundled `shadowmountplus.elf`**; the ElNino "
+        "auto-send loads only `kstuff.elf` (same 15 s wait, then kstuff; no "
+        f"ShadowMountPlus request). Built with `variant={plan.name}` from the same "
+        "commit and payload pins.",
+        "",
+        f"- `{plan.zip_name}` — extract and run `py flash.py --port COM5` (package "
+        f"contains its own kstuff-only manifest/lock); SHA-256 `{plan.zip_sha256}`",
+        f"- `{plan.bin_name}` — standalone 16 MB image at offset `0x0`, SHA-256 "
+        f"`{plan.bin_sha256}`",
+        f"- `SHA256SUMS-{plan.name}` — checksums for both; `payloads.lock.json` "
+        f"inside the zip is kstuff-only ({payload_note}).",
+        "",
+        "Normal full image assets above still bundle `kstuff.elf` + "
+        "`shadowmountplus.elf`.",
+        "",
+        variant_marker(plan.name),
+    ]
+    return "\n".join(lines)
+
+
+def append_variant_section(body: str, plan: VariantPlan) -> str:
+    marker = variant_marker(plan.name)
+    heading = f"### {plan.heading}"
+    if marker in body or heading in body:
+        return body
+    section = variant_section(plan)
+    if body.strip():
+        return body.rstrip() + "\n\n---\n\n" + section + "\n"
+    return section + "\n"
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -104,6 +269,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--title", default="", help="release title (default: tag)")
     parser.add_argument("--dist", default=str(PROJECT / "dist"),
                         help="directory with the packaged files")
+    parser.add_argument("--variant-dist", default="",
+                        help="optional directory with the variant package to publish too")
+    parser.add_argument("--variant-name", default=DEFAULT_VARIANT_NAME,
+                        help="asset suffix for --variant-dist (default: noshadowmount)")
     parser.add_argument("--lock", default=str(PROJECT.parents[1] / "payloads" / "payloads.lock.json"),
                         help="payload lock file used for the release notes")
     parser.add_argument("--notes-file", default="", help="use this markdown instead")
@@ -130,15 +299,24 @@ def main(argv: list[str] | None = None) -> int:
     checksum_file = dist / "SHA256SUMS"
     if checksum_file.is_file():
         checksums = checksum_file.read_text(encoding="utf-8").strip()
+    variant = None
+    if args.variant_dist:
+        variant = variant_plan(Path(args.variant_dist).resolve(), args.variant_name)
     if args.notes_file:
         body = Path(args.notes_file).read_text(encoding="utf-8")
     else:
         lock = json.loads(Path(args.lock).read_text(encoding="utf-8"))
         body = notes(lock, checksums, args.repo, args.commit)
+    if variant is not None:
+        body = append_variant_section(body, variant)
+    uploads = [Upload(path.name, path=path) for path in files]
+    if variant is not None:
+        uploads.extend(variant.uploads)
+    uploads.sort(key=lambda upload: upload.name)
     title = args.title or args.tag
     if args.dry_run:
         print(f"tag: {args.tag}\ntitle: {title}\nfiles: "
-              + ", ".join(f"{path.name} ({path.stat().st_size:,})" for path in files))
+              + ", ".join(f"{upload.name} ({upload.size():,})" for upload in uploads))
         print("\n" + body)
         return 0
 
@@ -149,15 +327,16 @@ def main(argv: list[str] | None = None) -> int:
                    {"tag_name": args.tag, "name": title, "body": body,
                     "draft": False, "prerelease": False, "make_latest": "true"})
     upload_url = release["upload_url"].split("{")[0]
-    for path in files:
-        content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        call("POST", f"{upload_url}?name={urllib.parse.quote(path.name)}", token,
-             binary=path.read_bytes(), content_type=content_type)
-        print(f"uploaded {path.name} ({path.stat().st_size:,} bytes)")
+    for upload in uploads:
+        data = upload.read()
+        content_type = mimetypes.guess_type(upload.name)[0] or "application/octet-stream"
+        call("POST", f"{upload_url}?name={urllib.parse.quote(upload.name)}", token,
+             binary=data, content_type=content_type)
+        print(f"uploaded {upload.name} ({len(data):,} bytes)")
     # Read the release back: a 201 on upload is not proof the asset is correct.
     final = call("GET", f"{API}/repos/{args.repo}/releases/tags/{args.tag}", token)
     published = {asset["name"]: asset["size"] for asset in final.get("assets", [])}
-    expected = {path.name: path.stat().st_size for path in files}
+    expected = {upload.name: upload.size() for upload in uploads}
     if published != expected:
         raise SystemExit(f"release assets mismatch: published {published}, expected {expected}")
     print(f"release {final['html_url']} verified with {len(published)} assets")

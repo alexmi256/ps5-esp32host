@@ -125,10 +125,51 @@ jobs:
           path: firmware/esp32s3/dist/
           retention-days: 30
 
+      # A published full release also carries the no-ShadowMountPlus variant
+      # built from the same commit and payload pins. Keep the full package in
+      # dist-full so the variant can reuse the clean dist path.
+      - name: Preserve full package for release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        working-directory: firmware/esp32s3
+        run: |
+          rm -rf dist-full
+          cp -a dist dist-full
+          rm -rf dist
+
+      - name: Stage no-ShadowMountPlus variant
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        working-directory: firmware/esp32s3
+        run: python tools/prepare.py --variant noshadowmount
+
+      - name: Build no-ShadowMountPlus variant
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        working-directory: firmware/esp32s3
+        run: |
+          idf.py reconfigure
+          idf.py build
+
+      - name: Package no-ShadowMountPlus variant
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        working-directory: firmware/esp32s3
+        run: python tools/package.py --variant noshadowmount
+
+      - name: Verify the no-ShadowMountPlus package
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        working-directory: firmware/esp32s3
+        run: python tools/verify_package.py --variant noshadowmount
+
+      - name: Upload no-ShadowMountPlus workflow artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-host-n16r8-${{ github.sha }}-noshadowmount
+          path: firmware/esp32s3/dist/
+          retention-days: 30
+
       - name: Refuse publishing non-full variant
         if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant != 'full'
         run: |
-          echo "::error::Firmware variant '${{ inputs.variant }}' cannot be published as a new release; dispatch with publish=false and attach the artifact to the existing full release." >&2
+          echo "::error::Firmware variant '${{ inputs.variant }}' cannot be published as a new release; dispatch with publish=false for a variant-only build. Normal full releases include both variants automatically." >&2
           exit 1
 
       - name: Publish release
@@ -159,4 +200,7 @@ jobs:
           python tools/publish_release.py \
             --repo "$GITHUB_REPOSITORY" \
             --tag "$tag" \
-            --title "ESP32-S3 N16R8 host - $SOURCES"
+            --title "ESP32-S3 N16R8 host - $SOURCES" \
+            --dist dist-full \
+            --variant-dist dist \
+            --variant-name noshadowmount

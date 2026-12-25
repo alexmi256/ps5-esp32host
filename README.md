@@ -62,6 +62,9 @@ release names the PS5 payload versions it bundles and ships:
 | `SHA256SUMS` | `sha256sum -c SHA256SUMS` for the image |
 | `payloads.lock.json` | Exact upstream releases and ElNino commit baked into that build |
 | `elnino.lock.json` | ElNino commit and hashes of its staged runtime files |
+| `ps5-host-n16r8-noshadowmount.zip` | No-ShadowMountPlus variant package (extract and run `py flash.py --port COM5`) |
+| `ps5-host-n16r8-noshadowmount.bin` | Complete 16 MB no-ShadowMountPlus image at offset `0x0` |
+| `SHA256SUMS-noshadowmount` | `sha256sum -c SHA256SUMS-noshadowmount` for the variant image and zip |
 
 1. Download `ps5-host-n16r8.zip` from the newest release and extract it on your
    Windows computer.
@@ -192,18 +195,22 @@ host.
 committed directly rather than pinned in `payloads.lock.json`; it stays bundled
 for manual diagnostic payload-loading tests and is not auto-sent.
 
-The standard (`full`) release and build include ShadowMountPlus. An optional
-**no-ShadowMountPlus** variant (`variant=noshadowmount`) omits
-`payloads/shadowmountplus.elf` from the staged site, manifest, package lock and
-image, and patches the staged ElNino overlay's `ELNINO_AUTO_PAYLOADS` list to
-`['kstuff.elf']`, so ElNino auto-sends only kstuff (the 10-second pause is only
-inserted between multiple configured payloads). Build it from **Actions → Build
-ESP32-S3 firmware → Run workflow** with `variant=noshadowmount` and
-`publish=false` (publishing a non-full variant is refused; attach the resulting
-artifact to an existing release), or locally by adding `--variant noshadowmount`
-to `prepare.py`, `package.py` and `verify_package.py`. Its packaged
-`payloads.lock.json` drops the ShadowMountPlus entry and records kstuff-only
-`payload_bytes` (2,031,528), while keeping `static_bytes` and the ElNino commit.
+The standard (`full`) release and build include ShadowMountPlus. Every
+published full release also automatically includes the **no-ShadowMountPlus**
+variant built from the same commit and payload pins as
+`ps5-host-n16r8-noshadowmount.zip`, `ps5-host-n16r8-noshadowmount.bin` and
+`SHA256SUMS-noshadowmount`, with its own generated release-notes section. The
+variant (`variant=noshadowmount`) omits `payloads/shadowmountplus.elf` from the
+staged site, manifest, package lock and image, and patches the staged ElNino
+overlay's `ELNINO_AUTO_PAYLOADS` list to `['kstuff.elf']`, so ElNino auto-sends
+only kstuff (the 10-second pause is only inserted between multiple configured
+payloads). No manual `gh release upload` is needed. A variant-only build remains
+available from **Actions → Build ESP32-S3 firmware → Run workflow** with
+`variant=noshadowmount` and `publish=false` (publishing a non-full variant is
+refused), or locally by adding `--variant noshadowmount` to `prepare.py`,
+`package.py` and `verify_package.py`. Its packaged `payloads.lock.json` drops
+the ShadowMountPlus entry and records kstuff-only `payload_bytes` (2,031,528),
+while keeping `static_bytes` and the ElNino commit.
 
 The bundled `kstuff.elf` is ElKerninoStuff `v0.1.3` from
 [`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.3)
@@ -283,10 +290,11 @@ lock files are packaged with each release. The release tag now ends in
 To publish an image with the newest of each, open **Actions → Build ESP32-S3
 firmware → Run workflow** and leave the two tag fields empty. The run resolves
 the newest release of each project (including ShadowMountPlus prerelease
-betas), downloads the ELF or release archive assets, builds the firmware in the
-ESP-IDF 5.4.2 container, verifies the package, and publishes a release whose tag
-names the payload set and the ElNino short commit (for example
-`esp32-n16r8-kstuff-ng-v0.1.3-shadowmountplus-1.7beta14a-elnino-8f31ebd`).
+betas), downloads the ELF or release archive assets, builds the full firmware in
+the ESP-IDF 5.4.2 container, verifies the package, then builds and verifies the
+no-ShadowMountPlus variant in the same job and publishes both sets of assets in
+one release whose tag names the payload set and the ElNino short commit (for
+example `esp32-n16r8-kstuff-ng-v0.1.3-shadowmountplus-1.7beta14a-elnino-8f31ebd`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
@@ -331,7 +339,7 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new
 
    `prepare.py` prints the staged file count, byte size and percentage of the budget. If upstream added or removed staged runtime files, review its ElNino selection and exclusions (`elnino_sources`, the logo line strip, the `main.js` overlay anchors including the upstream pldmgr autoload anchor, and `ELNINO_EXCLUDED_JS`) and the regenerated `elnino.lock.json`. Package verification checks hash agreement plus required and excluded ElNino paths (including the payload-sender overlay), so update those lists if the runtime layout changes intentionally.
 
-4. **Push a PR, publish, and flash.** Push the submodule bump and doc updates on a PR; CI builds and verifies the image and uploads a workflow artifact without publishing. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow**, leaving the payload tag fields empty to resolve the newest payload releases (including ShadowMountPlus prerelease betas, or fill one in to pin/roll back a payload). The resulting release tag includes the new ElNino short SHA. Download the release ZIP or `.bin` and flash it as described in [FLASHING.md](firmware/esp32s3/FLASHING.md).
+4. **Push a PR, publish, and flash.** Push the submodule bump and doc updates on a PR; CI builds and verifies the image and uploads a workflow artifact without publishing. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow**, leaving the payload tag fields empty to resolve the newest payload releases (including ShadowMountPlus prerelease betas, or fill one in to pin/roll back a payload). The resulting release tag includes the new ElNino short SHA, and the release automatically contains both the full image and the no-ShadowMountPlus variant. Download the release ZIP or `.bin` and flash it as described in [FLASHING.md](firmware/esp32s3/FLASHING.md).
 
 ElNino 14.x payload delivery is automatic and experimental: the staged overlay
 sender waits 15 seconds after success for `elfldr` and the console to settle,
