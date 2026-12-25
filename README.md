@@ -3,7 +3,7 @@
 **Supported firmware:**
 
 - **Relapse:** 7.00 through 13.60
-- **ElNino:** 14.00, 14.10, 14.20, 14.22 and 14.23
+- **ElNino:** 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42
 
 A standalone Wi-Fi host for the **Relapse** and **ElNino** PS5 exploit chains,
 built for the **ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB octal PSRAM)**. The
@@ -12,7 +12,7 @@ on the PS5.
 
 The homepage inspects the PS5 browser's user agent and automatically redirects
 any **14.x** console to `/elnino/`. Relapse serves **7.00 through 13.60**;
-ElNino supports **14.00, 14.10, 14.20, 14.22 and 14.23**. Other 14.x versions
+ElNino supports **14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42**. Other 14.x versions
 land on ElNino's unsupported page.
 
 ElNino comes from [BreadJS/elnino](https://github.com/BreadJS/elnino) by
@@ -35,12 +35,14 @@ the pldmgr ELF is not bundled. For each request the board issues elfldr's HTTP
 loader request `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the
 console's DHCP IP on port 9021. The page no longer performs post-boot console
 network calls: those native syscall/arena calls were removed after they
-triggered CE-108262-9. The bundled `kstuff.elf` is ElKerninoStuff `v0.1.2`
-(`Fenix46/kstuff-ng-14.23`), which adds 14.20 and 14.22 FPKG profiles using the
-14.23 MSGBUF/A53 handler placement and alias-L2 bootstrap (the upstream
-`FPKG_FW_14_PLUS=1` flag is the Makefile default and enabled in the release
-build); 14.23 remains the primary hardware-verified target, while 14.20/14.22
-support is newly added/experimental. ShadowMountPlus 1.7beta14a declares support
+triggered CE-108262-9. The bundled `kstuff.elf` is ElKerninoStuff `v0.1.3`
+(`Fenix46/kstuff-ng-14.23`), which adds PS5 14.00/14.10 alias-L2 FPKG support
+(DMA/alias-L2 bootstrap instead of the retired WRITE_MEMORY/MP4 far-write
+path), removes the legacy pre-14.00 bootstrap and the `FPKG_FW_14_PLUS` switch,
+and adds 14.40/14.42 kernel offset tables, FPKG/MSGBUF profiles and ShellCore
+tables. FPKG profiles cover 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and
+14.42; 14.23 remains the primary hardware-verified target while the
+14.20/14.22/14.40/14.42 profiles are supported. ShadowMountPlus 1.7beta14a declares support
 for 14.00–14.42. The sender is new and still needs validation on a real 14.x
 console. The committed `hello_world.elf` test payload is built from
 `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a `Hello, world!`
@@ -114,11 +116,11 @@ press **R2** to send:
 1. `kstuff.elf`
 2. `shadowmountplus.elf`
 
-On ElNino firmware (14.00, 14.10, 14.20, 14.22 or 14.23), the console is
+On ElNino firmware (14.00, 14.10, 14.20, 14.22, 14.23, 14.40 or 14.42), the console is
 redirected to `/elnino/` and the ElNino chain runs automatically. After
 "Jailbreak complete", the staged overlay sender waits 15 seconds for `elfldr`
 and the console to settle, then fetches `/send-payloads?file=kstuff.elf`
-(ElKerninoStuff 0.1.2) from the board. The board relays the file to elfldr, and
+(ElKerninoStuff 0.1.3) from the board. The board relays the file to elfldr, and
 the page polls `GET /relay-status?file=kstuff.elf` until the job reports `done`
 or `error` (elfldr download/spawn complete), waits 10 seconds, and then fetches
 `/send-payloads?file=shadowmountplus.elf` and polls its relay status for
@@ -171,7 +173,7 @@ releases and pins tag, size and SHA-256 in
 | Bundled file | Source |
 | --- | --- |
 | `hello_world.elf` | Committed test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification; bundled for manual diagnostics only |
-| `kstuff.elf` | [ElKerninoStuff / Fenix46/kstuff-ng-14.23 `v0.1.2`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.2) |
+| `kstuff.elf` | [ElKerninoStuff / Fenix46/kstuff-ng-14.23 `v0.1.3`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.3) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases); auto-sent 10 seconds after kstuff's relay completes |
 
 nanoDNS is not bundled or served by this build. Upstream `drakmor/nanoDNS` is a
@@ -201,45 +203,53 @@ ESP32-S3 firmware → Run workflow** with `variant=noshadowmount` and
 artifact to an existing release), or locally by adding `--variant noshadowmount`
 to `prepare.py`, `package.py` and `verify_package.py`. Its packaged
 `payloads.lock.json` drops the ShadowMountPlus entry and records kstuff-only
-`payload_bytes` (2,071,064), while keeping `static_bytes` and the ElNino commit.
+`payload_bytes` (2,031,528), while keeping `static_bytes` and the ElNino commit.
 
-The bundled `kstuff.elf` is ElKerninoStuff `v0.1.2` from
-[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.2)
-(2,071,064 bytes, SHA-256
-`9f8a3524dfc21cb72f7b2c1dd4b07d94872edc60beaf09e67b1947b183954e2f`),
+The bundled `kstuff.elf` is ElKerninoStuff `v0.1.3` from
+[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.3)
+(2,031,528 bytes, SHA-256
+`c84ffeb09eb91c861d4a9ea523dd4c4c8237e04781242c1ec89237f33dd8b6b5`),
 resolved directly from the upstream release asset with its `.sha256` sidecar.
-It adds 14.20 and 14.22 FPKG profiles on top of 14.00, 14.10 and 14.23 support.
+It supports FPKG profiles for 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and
+14.42.
 
-### kstuff 14.20/14.22 FPKG support
+### kstuff v0.1.3 FPKG support
 
-ElKerninoStuff `v0.1.2` (`Fenix46/kstuff-ng-14.23`) adds 14.20 and 14.22 FPKG
-profiles. The 14.20 and 14.22 rows use the 14.23 MSGBUF/A53 handler placement
-and the alias-L2 bootstrap, measured on 14.20; profile/target/MSGBUF and
-firmware-profile rows exist in `src/fpkg/fpkg_profiles.inc`,
-`fpkg_msgbuf_profiles.inc` and `include/fpkg-firmware-profile.h`. The upstream
-`FPKG_FW_14_PLUS=1` flag enables the 14.10, 14.20, 14.22 and 14.23 FPKG
-policy/profile tables; it defaults to `?= 1` in the Makefile and the v0.1.2
-release was built with plain `make`, so the prebuilt asset already includes the
-14.20/14.22 data. 14.23 remains the primary hardware-verified target; 14.20 and
-14.22 support is newly added/experimental. Also note kstuff-lite v1.11 only
-declares support for 1.00–13.60, and ShadowMountPlus's kstuff auto-pause
-sysentvec table stops at 13.20, so auto-pause is unsupported on 14.x
-(non-launch-blocking).
+ElKerninoStuff `v0.1.3` (`Fenix46/kstuff-ng-14.23`) supports FPKG profiles for
+14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. It adds PS5 14.00/14.10
+alias-L2 FPKG support using the DMA/alias-L2 bootstrap instead of the retired
+WRITE_MEMORY/MP4 far-write path (A53/MSGBUF verified and the 14.10 kernel table
+verified), and adds 14.40/14.42 kernel offset tables, FPKG/MSGBUF profiles and
+ShellCore tables (14.42 reuses the 14.40 A53/ShellCore layout). The legacy
+pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY/far-write backends, old worker blobs
+and the `FPKG_FW_14_PLUS` switch were removed; the upstream `v0.1.3` release
+asset is used directly with no custom build. It also includes PS4 fPKG
+GAME_MOUNT/GAME_UNMOUNT verifySuperBlock and legacy fake-key cleanup, a 14.23
+crypt async singleton offset fix, SetEndTime RIF-expiry bypass and trophy launch
+gates, plus P2 crypto/cleanup stability fixes. 14.23 remains the primary
+hardware-verified target; 14.20, 14.22, 14.40 and 14.42 profiles are supported.
+Also note kstuff-lite v1.11 only declares support for 1.00–13.60, and
+ShadowMountPlus's kstuff auto-pause sysentvec table stops at 13.20, so
+auto-pause is unsupported on 14.x (non-launch-blocking).
 
 The image also serves the ElNino chain from the pinned
 [BreadJS/elnino](https://github.com/BreadJS/elnino) submodule at commit
-`eb72762` (bumped from `34bfec1`). It provides the ElNino site and its exact
-upstream `elfldr.elf` under `/elnino/`. Automatic 14.x payload delivery comes
+`8f31ebd` (bumped from `eb72762`). It provides the ElNino site and its exact
+upstream `elfldr.elf` (rebuilt upstream) under `/elnino/`. This upstream update
+adds PS5 14.40/14.42 support: new `src/firmware/offsets/14.40.js`,
+`14.42.js`, `src/firmware/calibration/14.40.js` and `14.42.js`, plus updated
+`supported.js`, `boot.fast.js`, `arw.js` and `fontranges-entry.js`; all four new
+firmware files are staged. Automatic 14.x payload delivery comes
 from a repo-owned overlay, `firmware/esp32s3/elnino-overlay/payload-sender.js`,
 which `prepare.py` stages as `elnino/src/payload-sender.js` and wires into the
 staged `src/main.js` after success; the `elnino/` submodule itself is left
 untouched. The staged patch also adds a `return;` after our sender call to
 suppress upstream ElNino's online Payload Manager auto-load (a top-level
 navigation to `raw.githubusercontent.com`), because this offline host uses its
-own board relay and keeps the page alive; the upstream `LICENSE` and
-`payloads/pldmgr_v0.6.6.elf` are not staged. The restored auto-send sequence
+own board relay and keeps the page alive; the upstream `README.md`, `LICENSE`,
+`tools/host.js` and `payloads/pldmgr_v0.6.6.elf` are not staged. The restored auto-send sequence
 waits 15 seconds after success for `elfldr` and the console to settle, then
-fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.2) from the board
+fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.3) from the board
 and polls `GET /relay-status?file=kstuff.elf` until the relay reports `done` or
 `error` (elfldr download/spawn complete); only then does it pause 10 seconds and
 fetch `/send-payloads?file=shadowmountplus.elf`, polling that relay status too.
@@ -263,7 +273,7 @@ debug boot duplicates `src/native/boot.js` and `src/native/boot.original.js`,
 and `src/poc/payload.js`, strips the logo line from `index.html`, and patches
 only the staged `src/main.js` to load and call the overlay sender and then
 return before upstream's pldmgr autoload block. It records the submodule
-commit, hashes of all 25 staged ElNino files (24 upstream runtime files plus the
+commit, hashes of all 29 staged ElNino files (28 upstream runtime files plus the
 overlay), and the explicit `overlay_files` list in `elnino.lock.json`; the
 overlay file itself is also listed with its hash in `build-manifest.json`, and
 `payloads.py` writes the same `elnino_commit` into `payloads.lock.json`. Both
@@ -276,19 +286,19 @@ the newest release of each project (including ShadowMountPlus prerelease
 betas), downloads the ELF or release archive assets, builds the firmware in the
 ESP-IDF 5.4.2 container, verifies the package, and publishes a release whose tag
 names the payload set and the ElNino short commit (for example
-`esp32-n16r8-kstuff-ng-v0.1.2-shadowmountplus-1.7beta14a-elnino-eb72762`).
+`esp32-n16r8-kstuff-ng-v0.1.3-shadowmountplus-1.7beta14a-elnino-8f31ebd`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
 Both upstream payloads plus the committed exploit files, `hello_world.elf`,
 site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
-70 % of it, and the combined full staged set currently uses 7,990,893 bytes
-(about 7.62 MiB: 5.47 MiB of upstream payloads, plus 2.15 MiB of committed site,
-exploit, hello_world and ElNino files; 84.1 % of that 70 % budget), leaving
-roughly 1.44 MiB under the budget before a layout change is needed. The
+70 % of it, and the combined full staged set currently uses 7,954,690 bytes
+(about 7.59 MiB: 5.44 MiB of upstream payloads, plus 2.15 MiB of committed site,
+exploit, hello_world and ElNino files; 83.8 % of that 70 % budget), leaving
+roughly 1.47 MiB under the budget before a layout change is needed. The
 `noshadowmount` variant drops `shadowmountplus.elf` and shortens the staged
-overlay line, using 4,323,110 bytes (about 4.12 MiB, 45.5 % of the same
+overlay line, using 4,286,907 bytes (about 4.09 MiB, 45.1 % of the same
 budget).
 
 ## Updating ElNino (new firmware support)
@@ -325,7 +335,7 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new
 
 ElNino 14.x payload delivery is automatic and experimental: the staged overlay
 sender waits 15 seconds after success for `elfldr` and the console to settle,
-fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.2), polls
+fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.3), polls
 `/relay-status` until that relay reports `done` or `error`, pauses 10 seconds,
 then fetches `/send-payloads?file=shadowmountplus.elf` and polls its status too.
 `hello_world.elf` stays bundled for manual diagnostic use only. The staged build

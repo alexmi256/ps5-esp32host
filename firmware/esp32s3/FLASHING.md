@@ -5,8 +5,8 @@ Do not use this image on an ESP8266, ordinary ESP32, C3, or S3 with a different
 flash/PSRAM arrangement. This is a standalone offline host, not Linux.
 
 This is the dual-chain image. It serves **Relapse** for PS5 firmware **7.00
-through 13.60** and **ElNino** for **14.00, 14.10, 14.20, 14.22 and 14.23**
-(from [BreadJS/elnino](https://github.com/BreadJS/elnino) by BreadJS, Ascend
+through 13.60** and **ElNino** for **14.00, 14.10, 14.20, 14.22, 14.23, 14.40
+and 14.42** (from [BreadJS/elnino](https://github.com/BreadJS/elnino) by BreadJS, Ascend
 and GK1899, pinned as a git submodule). The homepage routes any **14.x** console
 automatically to `/elnino/`. Other 14.x versions land on ElNino's unsupported
 page. On ElNino, 14.x payload delivery is automatic (new/experimental): after
@@ -31,28 +31,34 @@ DHCP-assigned station IP, and returns the failure reason in 400/500 response
 bodies. `/relay-status` returns JSON diagnostics for the current job (`file`,
 `state`, `connected`, elfldr HTTP `status`, drained `bytes`, `detail`) and
 returns 200 with state `idle` before any job. The bundled `kstuff.elf` is
-ElKerninoStuff (`Fenix46/kstuff-ng-14.23`) `v0.1.2`, which adds 14.20 and 14.22
-FPKG profiles using the 14.23 MSGBUF/A53 handler placement and alias-L2
-bootstrap. The upstream `FPKG_FW_14_PLUS=1` flag enables the 14.10, 14.20, 14.22
-and 14.23 FPKG policy/profile tables; it defaults to `?= 1` in the Makefile and
-the v0.1.2 release was built with plain `make`, so the prebuilt asset already
-contains the 14.20/14.22 data. 14.23 remains the primary hardware-verified
-target; 14.20 and 14.22 support is newly added/experimental. ShadowMountPlus
-1.7beta14a declares support for 14.00–14.42. The committed `hello_world.elf`
-test payload is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0)
-and sends a `Hello, world!` system notification. Needs a real-console run.
+ElKerninoStuff (`Fenix46/kstuff-ng-14.23`) `v0.1.3`, which adds PS5 14.00/14.10
+alias-L2 FPKG support (DMA/alias-L2 bootstrap instead of the retired
+WRITE_MEMORY/MP4 far-write path), removes the legacy pre-14.00 bootstrap and
+the `FPKG_FW_14_PLUS` switch, and adds 14.40/14.42 kernel offset tables,
+FPKG/MSGBUF profiles and ShellCore tables. FPKG profiles cover 14.00, 14.10,
+14.20, 14.22, 14.23, 14.40 and 14.42; 14.23 remains the primary
+hardware-verified target while 14.20/14.22/14.40/14.42 profiles are supported.
+ShadowMountPlus 1.7beta14a declares support for 14.00–14.42. The committed
+`hello_world.elf` test payload is built from `ps5-payload-sdk`
+`samples/hello_world` (GPL-3.0) and sends a `Hello, world!` system
+notification. Needs a real-console run.
 
-### kstuff 14.20/14.22 FPKG support
+### kstuff v0.1.3 FPKG support
 
-ElKerninoStuff `v0.1.2` (`Fenix46/kstuff-ng-14.23`) adds 14.20 and 14.22 FPKG
-profiles. The 14.20 and 14.22 rows use the 14.23 MSGBUF/A53 handler placement
-and the alias-L2 bootstrap, measured on 14.20; profile/target/MSGBUF and
-firmware-profile rows exist in `src/fpkg/fpkg_profiles.inc`,
-`fpkg_msgbuf_profiles.inc` and `include/fpkg-firmware-profile.h`. No custom
-build is needed: the upstream `v0.1.2` release is up to date with the code and
-built with the default `FPKG_FW_14_PLUS=1` flag. Also note kstuff-lite v1.11
-only declares support for 1.00–13.60, and ShadowMountPlus's kstuff auto-pause
-sysentvec table stops at 13.20, so auto-pause is unsupported on 14.x
+ElKerninoStuff `v0.1.3` (`Fenix46/kstuff-ng-14.23`) supports FPKG profiles for
+14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. It adds PS5 14.00/14.10
+alias-L2 FPKG support using the DMA/alias-L2 bootstrap instead of the retired
+WRITE_MEMORY/MP4 far-write path (A53/MSGBUF verified and the 14.10 kernel table
+verified), and adds 14.40/14.42 kernel offset tables, FPKG/MSGBUF profiles and
+ShellCore tables (14.42 reuses the 14.40 A53/ShellCore layout). The legacy
+pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY/far-write backends, old worker blobs
+and the `FPKG_FW_14_PLUS` switch were removed; the upstream `v0.1.3` release is
+up to date with the code and used directly (no custom build). It also includes
+PS4 fPKG GAME_MOUNT/GAME_UNMOUNT verifySuperBlock and legacy fake-key cleanup, a
+14.23 crypt async singleton offset fix, SetEndTime RIF-expiry bypass and trophy
+launch gates, plus P2 crypto/cleanup stability fixes. Also note kstuff-lite
+v1.11 only declares support for 1.00–13.60, and ShadowMountPlus's kstuff
+auto-pause sysentvec table stops at 13.20, so auto-pause is unsupported on 14.x
 (non-launch-blocking).
 
 
@@ -108,10 +114,10 @@ nanoDNS is not bundled or sent: it is a passive on-console DNS proxy
 (127.0.0.1/::1 UDP/53) that forwards other names upstream, while this offline
 AP's DNS at 192.168.4.1 already resolves the board names and NXDOMAINs the rest
 with no upstream; pointing the PS5 at 127.0.0.1 would also break the board's
-User's Guide redirect. On ElNino (14.00, 14.10, 14.20, 14.22 or 14.23), the
-console redirects to `/elnino/` and the chain runs automatically. After
-"Jailbreak complete", the staged overlay sender waits 15 seconds for `elfldr`
-and the console to settle, then requests `kstuff.elf` (ElKerninoStuff 0.1.2)
+User's Guide redirect. On ElNino (14.00, 14.10, 14.20, 14.22, 14.23, 14.40 or
+14.42), the console redirects to `/elnino/` and the chain runs automatically.
+After "Jailbreak complete", the staged overlay sender waits 15 seconds for
+`elfldr` and the console to settle, then requests `kstuff.elf` (ElKerninoStuff 0.1.3)
 from the board via `/send-payloads?file=kstuff.elf`. It polls `/relay-status`
 until the kstuff relay reports `done` or `error` (elfldr download/spawn
 complete), waits 10 seconds, then queues `shadowmountplus.elf` and polls its
@@ -173,16 +179,14 @@ manifest and packaged lock, patches the staged overlay
 and still produces the standard `ps5-host-n16r8.*` names. Publishing a
 non-full variant to a new release is refused; upload it to the existing full
 release instead. The normal release includes ShadowMountPlus. The bundled
-`kstuff.elf` is ElKerninoStuff `v0.1.2` from
-[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.2)
-(2,071,064 bytes, SHA-256
-`9f8a3524dfc21cb72f7b2c1dd4b07d94872edc60beaf09e67b1947b183954e2f`, resolved
+`kstuff.elf` is ElKerninoStuff `v0.1.3` from
+[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.3)
+(2,031,528 bytes, SHA-256
+`c84ffeb09eb91c861d4a9ea523dd4c4c8237e04781242c1ec89237f33dd8b6b5`, resolved
 directly from the upstream release asset with its `.sha256` sidecar). It
-primarily targets 14.23 no-TF and adds 14.20/14.22 FPKG profiles using the 14.23
-MSGBUF/A53 handler placement and alias-L2 bootstrap (the upstream
-`FPKG_FW_14_PLUS=1` default enables the 14.10/14.20/14.22/14.23 tables, and the
-v0.1.2 release was built with plain `make`; see the kstuff 14.20/14.22 FPKG
-support section above). nanoDNS is not bundled or
+primarily targets 14.23 no-TF and supports FPKG profiles for 14.00, 14.10,
+14.20, 14.22, 14.23, 14.40 and 14.42 (see the kstuff v0.1.3 FPKG support
+section above). nanoDNS is not bundled or
 served in future builds (see the rationale above). `tools/prepare.py` stages
 only
 the runtime ElNino subset into `site/elnino/`: it strips the logo line from
@@ -194,11 +198,11 @@ the repo-owned overlay `elnino-overlay/payload-sender.js` as
 to load and call the sender after success and return before upstream's online
 pldmgr autoload block; the `elnino/` submodule files are not modified. The
 staged set (including the overlay) must stay under 70 % of the SPIFFS
-partition budget. The pinned ElNino commit (`eb72762`, bumped from `34bfec1`)
+partition budget. The pinned ElNino commit (`8f31ebd`, bumped from `eb72762`)
 and staged file hashes go into `elnino.lock.json`, the same commit is recorded
 as `elnino_commit` in `payloads.lock.json`, both locks are packaged with the
 release, and the release tag includes the ElNino short commit (for example
-`...-elnino-eb72762`).
+`...-elnino-8f31ebd`).
 
 Run `bash tools/check.sh` from the repository root before building. Full build
 and payload-pinning/publishing instructions are in [README.md](README.md).
@@ -214,7 +218,7 @@ root [README.md](../../README.md) and
 [firmware/esp32s3/README.md](README.md). ElNino 14.x payload delivery is
 automatic and experimental: the staged overlay waits 15 seconds after success
 for `elfldr` and the console to settle, fetches `/send-payloads?file=kstuff.elf`
-(ElKerninoStuff 0.1.2), polls `/relay-status` until that relay reports `done` or
+(ElKerninoStuff 0.1.3), polls `/relay-status` until that relay reports `done` or
 `error`, pauses 10 seconds, then fetches
 `/send-payloads?file=shadowmountplus.elf` and polls its status too.
 `hello_world.elf` stays bundled for manual diagnostic use only. The staged build

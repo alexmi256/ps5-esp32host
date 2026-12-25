@@ -36,6 +36,10 @@ REQUIRED_ELNINO_FILES = (
     "src/native/boot.fast.js",
     "src/webkit/arw.js",
     "src/firmware/supported.js",
+    "src/firmware/offsets/14.40.js",
+    "src/firmware/calibration/14.40.js",
+    "src/firmware/offsets/14.42.js",
+    "src/firmware/calibration/14.42.js",
     "src/payload-sender.js",
 )
 REQUIRED_ELNINO_OVERLAY_FILES = (
@@ -47,6 +51,7 @@ EXCLUDED_ELNINO_FILES = (
     "src/native/boot.js",
     "src/native/boot.original.js",
     "src/poc/payload.js",
+    "tools/host.js",
 )
 VARIANTS = ("full", "noshadowmount")
 SHADOWMOUNT_FILE = "shadowmountplus.elf"

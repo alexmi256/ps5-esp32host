@@ -78,6 +78,10 @@ class PayloadsTests(unittest.TestCase):
             "src/native/rop.js": b"rop",
             "src/firmware/offsets/14.00.js": b"offsets",
             "src/firmware/calibration/14.00.js": b"calibration",
+            "src/firmware/offsets/14.40.js": b"offsets 14.40",
+            "src/firmware/calibration/14.40.js": b"calibration 14.40",
+            "src/firmware/offsets/14.42.js": b"offsets 14.42",
+            "src/firmware/calibration/14.42.js": b"calibration 14.42",
             "src/webkit/arw.js": b"arw",
         }
         elnino_excluded = {
@@ -88,6 +92,7 @@ class PayloadsTests(unittest.TestCase):
             "src/poc/payload.js": b"payload",
             "LICENSE": b"upstream license",
             "payloads/pldmgr_v0.6.6.elf": b"\x7fELF fixture pldmgr",
+            "tools/host.js": b"upstream local host helper",
         }
         self.elnino = self.repo / "elnino"
         for relative, data in {**self.elnino_static, **elnino_excluded}.items():
@@ -135,7 +140,8 @@ class PayloadsTests(unittest.TestCase):
                          "elnino/payloads/pldmgr_v0.6.6.elf",
                          "elnino/src/native/boot.js",
                          "elnino/src/native/boot.original.js",
-                         "elnino/src/poc/payload.js"):
+                         "elnino/src/poc/payload.js",
+                         "elnino/tools/host.js"):
             self.assertNotIn(excluded, included)
 
     def test_committed_hello_world_payload_is_static_not_upstream(self):
@@ -166,17 +172,17 @@ class PayloadsTests(unittest.TestCase):
         self.assertNotIn("nanodns", json.dumps(lock).lower())
         kstuff = entries["kstuff.elf"]
         self.assertEqual(kstuff["repo"], "Fenix46/kstuff-ng-14.23")
-        self.assertEqual(kstuff["tag"], "v0.1.2")
+        self.assertEqual(kstuff["tag"], "v0.1.3")
         self.assertEqual(kstuff["asset"], "kstuff.elf")
-        self.assertEqual(kstuff["size"], 2071064)
+        self.assertEqual(kstuff["size"], 2031528)
         self.assertEqual(
             kstuff["sha256"],
-            "9f8a3524dfc21cb72f7b2c1dd4b07d94872edc60beaf09e67b1947b183954e2f",
+            "c84ffeb09eb91c861d4a9ea523dd4c4c8237e04781242c1ec89237f33dd8b6b5",
         )
         self.assertTrue(kstuff["upstream_sha256"])
         self.assertEqual(
             kstuff["release_url"],
-            "https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.2",
+            "https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.3",
         )
         self.assertEqual(entries["shadowmountplus.elf"]["tag"], "1.7beta14a")
         self.assertEqual(entries["shadowmountplus.elf"]["asset"],
@@ -187,12 +193,12 @@ class PayloadsTests(unittest.TestCase):
         )
         self.assertEqual(
             lock["release_tag"],
-            "esp32-n16r8-kstuff-ng-v0.1.2-shadowmountplus-1.7beta14a-elnino-eb72762",
+            "esp32-n16r8-kstuff-ng-v0.1.3-shadowmountplus-1.7beta14a-elnino-8f31ebd",
         )
 
     def test_summarize_tag_and_sources_include_elnino_short_sha(self):
         entries = [
-            {"label": "kstuff-ng", "tag": "v0.1.2", "size": 2071064},
+            {"label": "kstuff-ng", "tag": "v0.1.3", "size": 2031528},
             {"label": "ShadowMountPlus", "tag": "1.7beta14a", "size": 3667760},
         ]
         budget = 13565952
@@ -202,12 +208,12 @@ class PayloadsTests(unittest.TestCase):
         short = self.elnino_commit[:7]
         self.assertEqual(
             tag,
-            "esp32-n16r8-kstuff-ng-v0.1.2-shadowmountplus-1.7beta14a"
+            "esp32-n16r8-kstuff-ng-v0.1.3-shadowmountplus-1.7beta14a"
             f"-elnino-{short}",
         )
         self.assertEqual(
             sources,
-            "kstuff-ng v0.1.2 + ShadowMountPlus 1.7beta14a"
+            "kstuff-ng v0.1.3 + ShadowMountPlus 1.7beta14a"
             f" + ElNino {short}",
         )
         self.assertEqual(total, sum(entry["size"] for entry in entries))
@@ -221,7 +227,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertIn(f"{used:,} / {limit:,}", text)
 
     def test_summarize_rejects_combined_budget_overrun(self):
-        entries = [{"label": "kstuff-ng", "tag": "v0.1.2", "size": 1000}]
+        entries = [{"label": "kstuff-ng", "tag": "v0.1.3", "size": 1000}]
         with self.assertRaisesRegex(SystemExit, "budget"):
             payloads.summarize(entries, 1000, 0, self.elnino_commit)
 
@@ -611,7 +617,7 @@ class PayloadsTests(unittest.TestCase):
                 mock.patch.object(payloads, "fetch", side_effect=fake_fetch), \
                 contextlib.redirect_stdout(stdout):
             code = payloads.main([
-                "--kstuff", "v0.1.2",
+                "--kstuff", "v0.1.3",
                 "--shadowmountplus", "1.7beta14a",
                 "--payload-dir", str(payload_dir),
                 "--summary", str(summary),
@@ -621,7 +627,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         lock = json.loads(summary.read_text())
         expected_tag = (
-            "esp32-n16r8-kstuff-ng-v0.1.2-shadowmountplus-1.7beta14a"
+            "esp32-n16r8-kstuff-ng-v0.1.3-shadowmountplus-1.7beta14a"
             f"-elnino-{self.elnino_commit[:7]}"
         )
         self.assertEqual(lock["elnino_commit"], self.elnino_commit)

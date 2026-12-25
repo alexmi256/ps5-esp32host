@@ -42,8 +42,9 @@ ELNINO_OVERLAY_FILES = {
 ELNINO_MAIN_JS = "elnino/src/main.js"
 ELNINO_MAIN_LOAD_ANCHOR = b"await load_script('src/userland.js');"
 ELNINO_MAIN_SUCCESS_ANCHOR = b"logger.info(`pid = ${result.verdict}`);"
-# Upstream 379cc72/eb72762 auto-loads Payload Manager from raw.githubusercontent.com
-# via a top-level navigation. This offline ESP32 host suppresses that block.
+# Upstream 379cc72/eb72762/8f31ebd auto-loads Payload Manager from
+# raw.githubusercontent.com via a top-level navigation. This offline ESP32 host
+# suppresses that block.
 ELNINO_MAIN_PLDMGR_ANCHOR = b"raw.githubusercontent.com/BreadJS/elnino"
 ELNINO_OVERLAY_AUTO_PAYLOADS_ANCHOR = (
     b"const ELNINO_AUTO_PAYLOADS = ['kstuff.elf', 'shadowmountplus.elf'];"
