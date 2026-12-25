@@ -35,19 +35,27 @@ the pldmgr ELF is not bundled. For each request the board issues elfldr's HTTP
 loader request `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the
 console's DHCP IP on port 9021. The page no longer performs post-boot console
 network calls: those native syscall/arena calls were removed after they
-triggered CE-108262-9. The bundled `kstuff.elf` is ElKerninoStuff `v0.1.3`
-(`Fenix46/kstuff-ng-14.23`), which adds PS5 14.00/14.10 alias-L2 FPKG support
-(DMA/alias-L2 bootstrap instead of the retired WRITE_MEMORY/MP4 far-write
-path), removes the legacy pre-14.00 bootstrap and the `FPKG_FW_14_PLUS` switch,
-and adds 14.40/14.42 kernel offset tables, FPKG/MSGBUF profiles and ShellCore
-tables. FPKG profiles cover 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and
-14.42; 14.23 remains the primary hardware-verified target while the
-14.20/14.22/14.40/14.42 profiles are supported. ShadowMountPlus 1.7beta14a declares support
-for 14.00–14.42. The sender is new and still needs validation on a real 14.x
-console. The committed `hello_world.elf` test payload is built from
-`ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a `Hello, world!`
-system notification. ElNino runs its own chain; the Relapse R2 payload flow
-below does not apply to 14.x consoles.
+triggered CE-108262-9. The bundled `kstuff.elf` is ElKerninoStuff `v0.1.4`
+(`Fenix46/kstuff-ng-14.23`). It supports FPKG profiles for 14.00, 14.10, 14.20,
+14.22, 14.23, 14.40 and 14.42, using alias-L2/DMA bootstrap support for
+14.00/14.10 instead of the retired WRITE_MEMORY/MP4 far-write path, and
+includes 14.40/14.42 kernel offset tables, FPKG/MSGBUF profiles and ShellCore
+tables; the legacy pre-14.00 bootstrap and the `FPKG_FW_14_PLUS` switch were
+removed in v0.1.3. `v0.1.4` speeds up alias-L2 installation: the race spin is
+now event-driven and stops 300 ms after the A53 coredump event is readable
+(8 s fallback; race ~32 s → ~12 s), A53 reads/readbacks are merged
+(L1[1]/touched L2/GET_MMU snapshot in one round-trip and exec+dispatch
+descriptors in one 0x28-byte readback), a redundant cache-eviction read is
+removed (~2.9 s), and `DIAG RACE`, `DIAG ALIASREAD` and `DIAG INSTALL` timing
+diagnostics are logged to klog and `/data/kstuff_p3.log` (measured FPKG patch
+install ~51.4 s → ~20.2 s across 14.00–14.42; contributor eymenhuda PR #17).
+14.23 remains the primary hardware-verified target while the
+14.20/14.22/14.40/14.42 profiles are supported. ShadowMountPlus 1.7beta14a
+declares support for 14.00–14.42. The sender is new and still needs validation
+on a real 14.x console. The committed `hello_world.elf` test payload is built
+from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0) and sends a
+`Hello, world!` system notification. ElNino runs its own chain; the Relapse R2
+payload flow below does not apply to 14.x consoles.
 
 ## Download and flash
 
@@ -123,7 +131,7 @@ On ElNino firmware (14.00, 14.10, 14.20, 14.22, 14.23, 14.40 or 14.42), the cons
 redirected to `/elnino/` and the ElNino chain runs automatically. After
 "Jailbreak complete", the staged overlay sender waits 15 seconds for `elfldr`
 and the console to settle, then fetches `/send-payloads?file=kstuff.elf`
-(ElKerninoStuff 0.1.3) from the board. The board relays the file to elfldr, and
+(ElKerninoStuff 0.1.4) from the board. The board relays the file to elfldr, and
 the page polls `GET /relay-status?file=kstuff.elf` until the job reports `done`
 or `error` (elfldr download/spawn complete), waits 10 seconds, and then fetches
 `/send-payloads?file=shadowmountplus.elf` and polls its relay status for
@@ -176,7 +184,7 @@ releases and pins tag, size and SHA-256 in
 | Bundled file | Source |
 | --- | --- |
 | `hello_world.elf` | Committed test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification; bundled for manual diagnostics only |
-| `kstuff.elf` | [ElKerninoStuff / Fenix46/kstuff-ng-14.23 `v0.1.3`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.3) |
+| `kstuff.elf` | [ElKerninoStuff / Fenix46/kstuff-ng-14.23 `v0.1.4`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.4) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases); auto-sent 10 seconds after kstuff's relay completes |
 
 nanoDNS is not bundled or served by this build. Upstream `drakmor/nanoDNS` is a
@@ -212,32 +220,39 @@ refused), or locally by adding `--variant noshadowmount` to `prepare.py`,
 the ShadowMountPlus entry and records kstuff-only `payload_bytes` (2,031,528),
 while keeping `static_bytes` and the ElNino commit.
 
-The bundled `kstuff.elf` is ElKerninoStuff `v0.1.3` from
-[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.3)
+The bundled `kstuff.elf` is ElKerninoStuff `v0.1.4` from
+[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.4)
 (2,031,528 bytes, SHA-256
-`c84ffeb09eb91c861d4a9ea523dd4c4c8237e04781242c1ec89237f33dd8b6b5`),
+`f8bcdcb34d06631cdc307df6a4b5aab83c09bb1fc6eb839470f4ddfbea02f4d9`),
 resolved directly from the upstream release asset with its `.sha256` sidecar.
 It supports FPKG profiles for 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and
 14.42.
 
-### kstuff v0.1.3 FPKG support
+### kstuff v0.1.4 alias-L2 FPKG support
 
-ElKerninoStuff `v0.1.3` (`Fenix46/kstuff-ng-14.23`) supports FPKG profiles for
-14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. It adds PS5 14.00/14.10
-alias-L2 FPKG support using the DMA/alias-L2 bootstrap instead of the retired
+ElKerninoStuff `v0.1.4` (`Fenix46/kstuff-ng-14.23`) supports FPKG profiles for
+14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. Its PS5 14.00/14.10
+alias-L2 FPKG support uses the DMA/alias-L2 bootstrap instead of the retired
 WRITE_MEMORY/MP4 far-write path (A53/MSGBUF verified and the 14.10 kernel table
-verified), and adds 14.40/14.42 kernel offset tables, FPKG/MSGBUF profiles and
-ShellCore tables (14.42 reuses the 14.40 A53/ShellCore layout). The legacy
-pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY/far-write backends, old worker blobs
-and the `FPKG_FW_14_PLUS` switch were removed; the upstream `v0.1.3` release
-asset is used directly with no custom build. It also includes PS4 fPKG
-GAME_MOUNT/GAME_UNMOUNT verifySuperBlock and legacy fake-key cleanup, a 14.23
-crypt async singleton offset fix, SetEndTime RIF-expiry bypass and trophy launch
-gates, plus P2 crypto/cleanup stability fixes. 14.23 remains the primary
-hardware-verified target; 14.20, 14.22, 14.40 and 14.42 profiles are supported.
-Also note kstuff-lite v1.11 only declares support for 1.00–13.60, and
-ShadowMountPlus's kstuff auto-pause sysentvec table stops at 13.20, so
-auto-pause is unsupported on 14.x (non-launch-blocking).
+verified), and it includes 14.40/14.42 kernel offset tables, FPKG/MSGBUF
+profiles and ShellCore tables (14.42 reuses the 14.40 A53/ShellCore layout).
+The legacy pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY/far-write backends,
+old worker blobs and the `FPKG_FW_14_PLUS` switch were removed in v0.1.3; the
+upstream `v0.1.4` release asset is used directly with no custom build.
+
+`v0.1.4` speeds up alias-L2 FPKG installation with an event-driven race spin
+that stops 300 ms after the A53 coredump event is readable (8 s fallback; race
+~32 s → ~12 s), merged A53 reads/readbacks (L1[1]/touched L2/GET_MMU snapshot
+in one round-trip; exec and dispatch descriptors in a single 0x28-byte
+readback), and removal of a redundant cache-eviction read (~2.9 s). Timing
+diagnostics `DIAG RACE`, `DIAG ALIASREAD` and `DIAG INSTALL` are written to
+klog and `/data/kstuff_p3.log`; measured FPKG patch install is ~20.2 s
+(down from ~51.4 s) across the 14.00–14.42 profiles listed as tested
+(contributor: eymenhuda PR #17). 14.23 remains the primary hardware-verified
+target; 14.20, 14.22, 14.40 and 14.42 profiles are supported. Also note
+kstuff-lite v1.11 only declares support for 1.00–13.60, and ShadowMountPlus's
+kstuff auto-pause sysentvec table stops at 13.20, so auto-pause is unsupported
+on 14.x (non-launch-blocking).
 
 The image also serves the ElNino chain from the pinned
 [BreadJS/elnino](https://github.com/BreadJS/elnino) submodule at commit
@@ -256,7 +271,7 @@ navigation to `raw.githubusercontent.com`), because this offline host uses its
 own board relay and keeps the page alive; the upstream `README.md`, `LICENSE`,
 `tools/host.js` and `payloads/pldmgr_v0.6.6.elf` are not staged. The restored auto-send sequence
 waits 15 seconds after success for `elfldr` and the console to settle, then
-fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.3) from the board
+fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.4) from the board
 and polls `GET /relay-status?file=kstuff.elf` until the relay reports `done` or
 `error` (elfldr download/spawn complete); only then does it pause 10 seconds and
 fetch `/send-payloads?file=shadowmountplus.elf`, polling that relay status too.
@@ -294,7 +309,7 @@ betas), downloads the ELF or release archive assets, builds the full firmware in
 the ESP-IDF 5.4.2 container, verifies the package, then builds and verifies the
 no-ShadowMountPlus variant in the same job and publishes both sets of assets in
 one release whose tag names the payload set and the ElNino short commit (for
-example `esp32-n16r8-kstuff-ng-v0.1.3-shadowmountplus-1.7beta14a-elnino-8f31ebd`).
+example `esp32-n16r8-kstuff-ng-v0.1.4-shadowmountplus-1.7beta14a-elnino-8f31ebd`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 
@@ -343,7 +358,7 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) ships support for a new
 
 ElNino 14.x payload delivery is automatic and experimental: the staged overlay
 sender waits 15 seconds after success for `elfldr` and the console to settle,
-fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.3), polls
+fetches `/send-payloads?file=kstuff.elf` (ElKerninoStuff 0.1.4), polls
 `/relay-status` until that relay reports `done` or `error`, pauses 10 seconds,
 then fetches `/send-payloads?file=shadowmountplus.elf` and polls its status too.
 `hello_world.elf` stays bundled for manual diagnostic use only. The staged build

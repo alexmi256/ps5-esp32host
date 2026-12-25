@@ -33,7 +33,7 @@ class PackageTests(unittest.TestCase):
             {
                 "file": "kstuff.elf",
                 "label": "kstuff-ng",
-                "tag": "v0.1.3",
+                "tag": "v0.1.4",
                 "size": 2031528,
                 "sha256": "1" * 64,
             },
