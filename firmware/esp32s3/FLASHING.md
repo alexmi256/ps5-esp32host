@@ -176,9 +176,13 @@ only; auto-sent 10 s after kstuff's relay completes on ElNino), `kstuff.elf`
 `publish=false`) omits `payloads/shadowmountplus.elf` from the staged site,
 manifest and packaged lock, patches the staged overlay
 `ELNINO_AUTO_PAYLOADS` list to `['kstuff.elf']` so only kstuff is auto-sent,
-and still produces the standard `ps5-host-n16r8.*` names. Publishing a
-non-full variant to a new release is refused; upload it to the existing full
-release instead. The normal release includes ShadowMountPlus. The bundled
+and still produces the standard `ps5-host-n16r8.*` names locally. Every
+published full release automatically builds and publishes this variant too as
+`ps5-host-n16r8-noshadowmount.zip`, `ps5-host-n16r8-noshadowmount.bin` and
+`SHA256SUMS-noshadowmount` from the same commit and payload pins. Publishing a
+non-full variant to a new release is refused; `variant=noshadowmount` with
+`publish=false` is only for a variant-only artifact build. The normal release
+includes ShadowMountPlus plus the variant assets automatically. The bundled
 `kstuff.elf` is ElKerninoStuff `v0.1.3` from
 [`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.3)
 (2,031,528 bytes, SHA-256
@@ -212,7 +216,8 @@ submodule, update the supported firmware statements here and in the two
 READMEs (only advertise versions upstream marks supported, not WIP entries),
 validate with `bash tools/check.sh` and
 `python3 firmware/esp32s3/tools/prepare.py`, then publish
-via the **Build ESP32-S3 firmware** workflow and flash the new release. The full
+via the **Build ESP32-S3 firmware** workflow and flash the new release (the
+release includes both the full and no-ShadowMountPlus variants automatically). The full
 step-by-step procedure is under "Updating ElNino (new firmware support)" in the
 root [README.md](../../README.md) and
 [firmware/esp32s3/README.md](README.md). ElNino 14.x payload delivery is
