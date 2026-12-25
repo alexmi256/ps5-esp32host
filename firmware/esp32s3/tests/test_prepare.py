@@ -90,8 +90,13 @@ class PrepareTests(unittest.TestCase):
             "src/poc/payload.js": b"payload",
             "src/firmware/offsets/14.00.js": b"offsets",
             "src/firmware/calibration/14.00.js": b"calibration",
+            "src/firmware/offsets/14.40.js": b"offsets 14.40",
+            "src/firmware/calibration/14.40.js": b"calibration 14.40",
+            "src/firmware/offsets/14.42.js": b"offsets 14.42",
+            "src/firmware/calibration/14.42.js": b"calibration 14.42",
             "LICENSE": b"upstream license",
             "payloads/pldmgr_v0.6.6.elf": b"\x7fELF fixture pldmgr",
+            "tools/host.js": b"upstream local host helper",
         }
         for relative, data in self.elnino_files.items():
             self._write(self.elnino / relative, data)
@@ -134,11 +139,16 @@ class PrepareTests(unittest.TestCase):
             "elnino/src/native/boot.fast.js",
             "elnino/src/firmware/offsets/14.00.js",
             "elnino/src/firmware/calibration/14.00.js",
+            "elnino/src/firmware/offsets/14.40.js",
+            "elnino/src/firmware/calibration/14.40.js",
+            "elnino/src/firmware/offsets/14.42.js",
+            "elnino/src/firmware/calibration/14.42.js",
             "elnino/src/payload-sender.js",
         })
         for omitted in ("project-logo.png", "README.md", "LICENSE",
                         "payloads/pldmgr_v0.6.6.elf", "src/native/boot.js",
-                        "src/native/boot.original.js", "src/poc/payload.js"):
+                        "src/native/boot.original.js", "src/poc/payload.js",
+                        "tools/host.js"):
             self.assertFalse((site / "elnino" / omitted).exists(), omitted)
 
         staged_index = (site / "elnino" / "index.html").read_bytes()
@@ -320,6 +330,10 @@ class PrepareTests(unittest.TestCase):
             "elnino/src/native/boot.fast.js",
             "elnino/src/firmware/offsets/14.00.js",
             "elnino/src/firmware/calibration/14.00.js",
+            "elnino/src/firmware/offsets/14.40.js",
+            "elnino/src/firmware/calibration/14.40.js",
+            "elnino/src/firmware/offsets/14.42.js",
+            "elnino/src/firmware/calibration/14.42.js",
             "elnino/src/payload-sender.js",
         })
         self.assertFalse((site / "payloads" / "shadowmountplus.elf").exists())
