@@ -238,9 +238,9 @@ upstream repo was renamed from `Fenix46/kstuff-ng-14.23` to
 `Fenix46/kstuff-ng-14.xx`; the fork repo and release retain the legacy
 `kstuff-ng-14.23` name. Those extra commits merge PR #13 (properly size
 `shared_area` for `KSTUFF_KELF_NO_TF` without P2/P3) and PR #21 (ignore P3
-watchdog timestamps newer than now); the payload version notification remains
-`0.1.4`. It supports FPKG profiles for 14.00, 14.10, 14.20, 14.22, 14.23,
-14.40 and 14.42.
+watchdog timestamps newer than now; P3 watchdog underflow fix); the payload
+version notification remains `0.1.4`. It supports FPKG profiles for 14.00,
+14.10, 14.20, 14.22, 14.23, 14.40 and 14.42.
 
 ### kstuff v0.1.4 alias-L2 FPKG support
 
@@ -254,9 +254,10 @@ profiles and ShellCore tables (14.42 reuses the 14.40 A53/ShellCore layout).
 The legacy pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY/far-write backends,
 old worker blobs and the `FPKG_FW_14_PLUS` switch were removed in v0.1.3. This
 image uses the fork's custom `v0.1.4-151f3d3` build of upstream main `151f3d3`
-(4 commits after `v0.1.4`; PR #13 minimal no-TF shared-area sizing without
-P2/P3 and PR #21 P3 watchdog underflow fix), not the upstream `v0.1.4` release
-asset directly; upstream has not tagged `v0.1.5` yet and the version
+(4 commits after `v0.1.4`; PR #13 properly sizes `shared_area` for
+`KSTUFF_KELF_NO_TF` without P2/P3 and PR #21 ignores P3 watchdog timestamps
+newer than now, fixing the P3 watchdog underflow), not the upstream `v0.1.4`
+release asset directly; upstream has not tagged `v0.1.5` yet and the version
 notification remains `0.1.4`.
 
 `v0.1.4` speeds up alias-L2 FPKG installation with an event-driven race spin
