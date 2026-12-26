@@ -35,8 +35,12 @@ the pldmgr ELF is not bundled. For each request the board issues elfldr's HTTP
 loader request `GET /?uri=http://192.168.4.1/payloads/<file>?pipe=0` to the
 console's DHCP IP on port 9021. The page no longer performs post-boot console
 network calls: those native syscall/arena calls were removed after they
-triggered CE-108262-9. The bundled `kstuff.elf` is ElKerninoStuff `v0.1.4`
-(`Fenix46/kstuff-ng-14.23`). It supports FPKG profiles for 14.00, 14.10, 14.20,
+triggered CE-108262-9. The bundled `kstuff.elf` is a custom build of
+ElKerninoStuff `v0.1.4` published by the `alexmi256/kstuff-ng-14.23` fork as
+`v0.1.4-151f3d3`, built from upstream `Fenix46/kstuff-ng-14.xx` (renamed from
+`kstuff-ng-14.23`) main `151f3d3` four commits after `v0.1.4`; upstream has not
+tagged `v0.1.5` yet and the version notification stays `0.1.4`. It supports
+FPKG profiles for 14.00, 14.10, 14.20,
 14.22, 14.23, 14.40 and 14.42, using alias-L2/DMA bootstrap support for
 14.00/14.10 instead of the retired WRITE_MEMORY/MP4 far-write path, and
 includes 14.40/14.42 kernel offset tables, FPKG/MSGBUF profiles and ShellCore
@@ -184,7 +188,7 @@ releases and pins tag, size and SHA-256 in
 | Bundled file | Source |
 | --- | --- |
 | `hello_world.elf` | Committed test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification; bundled for manual diagnostics only |
-| `kstuff.elf` | [ElKerninoStuff / Fenix46/kstuff-ng-14.23 `v0.1.4`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.4) |
+| `kstuff.elf` | [ElKerninoStuff custom build: alexmi256/kstuff-ng-14.23 `v0.1.4-151f3d3`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/v0.1.4-151f3d3) (upstream Fenix46/kstuff-ng-14.xx main `151f3d3`) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases); auto-sent 10 seconds after kstuff's relay completes |
 
 nanoDNS is not bundled or served by this build. Upstream `drakmor/nanoDNS` is a
@@ -220,25 +224,41 @@ refused), or locally by adding `--variant noshadowmount` to `prepare.py`,
 the ShadowMountPlus entry and records kstuff-only `payload_bytes` (2,031,528),
 while keeping `static_bytes` and the ElNino commit.
 
-The bundled `kstuff.elf` is ElKerninoStuff `v0.1.4` from
-[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.4)
-(2,031,528 bytes, SHA-256
-`f8bcdcb34d06631cdc307df6a4b5aab83c09bb1fc6eb839470f4ddfbea02f4d9`),
-resolved directly from the upstream release asset with its `.sha256` sidecar.
-It supports FPKG profiles for 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and
-14.42.
+The bundled `kstuff.elf` is a custom build of ElKerninoStuff `v0.1.4`
+published from the fork
+[`alexmi256/kstuff-ng-14.23`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/v0.1.4-151f3d3)
+as tag `v0.1.4-151f3d3` (2,031,528 bytes, SHA-256
+`e9c6b7a003f4b15165b4c7c16c20e4238f89e7c2864f5e97cbca413a40a91cd6`),
+resolved directly from the fork release asset with its `.sha256` sidecar.
+It is built from upstream
+[`Fenix46/kstuff-ng-14.xx`](https://github.com/Fenix46/kstuff-ng-14.xx)
+main `151f3d3dacea660a3108052bd843d3630b27eae0` (4 commits after upstream
+`v0.1.4` tag `475ef35`) because upstream has not tagged `v0.1.5` yet. The
+upstream repo was renamed from `Fenix46/kstuff-ng-14.23` to
+`Fenix46/kstuff-ng-14.xx`; the fork repo and release retain the legacy
+`kstuff-ng-14.23` name. Those extra commits merge PR #13 (properly size
+`shared_area` for `KSTUFF_KELF_NO_TF` without P2/P3) and PR #21 (ignore P3
+watchdog timestamps newer than now; P3 watchdog underflow fix); the payload
+version notification remains `0.1.4`. It supports FPKG profiles for 14.00,
+14.10, 14.20, 14.22, 14.23, 14.40 and 14.42.
 
 ### kstuff v0.1.4 alias-L2 FPKG support
 
-ElKerninoStuff `v0.1.4` (`Fenix46/kstuff-ng-14.23`) supports FPKG profiles for
+ElKerninoStuff `v0.1.4` (upstream `Fenix46/kstuff-ng-14.xx`, formerly
+`kstuff-ng-14.23`) supports FPKG profiles for
 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. Its PS5 14.00/14.10
 alias-L2 FPKG support uses the DMA/alias-L2 bootstrap instead of the retired
 WRITE_MEMORY/MP4 far-write path (A53/MSGBUF verified and the 14.10 kernel table
 verified), and it includes 14.40/14.42 kernel offset tables, FPKG/MSGBUF
 profiles and ShellCore tables (14.42 reuses the 14.40 A53/ShellCore layout).
 The legacy pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY/far-write backends,
-old worker blobs and the `FPKG_FW_14_PLUS` switch were removed in v0.1.3; the
-upstream `v0.1.4` release asset is used directly with no custom build.
+old worker blobs and the `FPKG_FW_14_PLUS` switch were removed in v0.1.3. This
+image uses the fork's custom `v0.1.4-151f3d3` build of upstream main `151f3d3`
+(4 commits after `v0.1.4`; PR #13 properly sizes `shared_area` for
+`KSTUFF_KELF_NO_TF` without P2/P3 and PR #21 ignores P3 watchdog timestamps
+newer than now, fixing the P3 watchdog underflow), not the upstream `v0.1.4`
+release asset directly; upstream has not tagged `v0.1.5` yet and the version
+notification remains `0.1.4`.
 
 `v0.1.4` speeds up alias-L2 FPKG installation with an event-driven race spin
 that stops 300 ms after the A53 coredump event is readable (8 s fallback; race
@@ -309,7 +329,7 @@ betas), downloads the ELF or release archive assets, builds the full firmware in
 the ESP-IDF 5.4.2 container, verifies the package, then builds and verifies the
 no-ShadowMountPlus variant in the same job and publishes both sets of assets in
 one release whose tag names the payload set and the ElNino short commit (for
-example `esp32-n16r8-kstuff-ng-v0.1.4-shadowmountplus-1.7beta14a-elnino-8f31ebd`).
+example `esp32-n16r8-kstuff-ng-v0.1.4-151f3d3-shadowmountplus-1.7beta14a-elnino-8f31ebd`).
 Filling a tag field pins or rolls back that one payload; re-running an already
 published payload set is a no-op unless **force** is checked.
 

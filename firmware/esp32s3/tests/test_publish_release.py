@@ -33,7 +33,7 @@ class PublishReleaseTests(unittest.TestCase):
                 {
                     "file": "kstuff.elf",
                     "label": "kstuff-ng",
-                    "tag": "v0.1.4",
+                    "tag": "v0.1.4-151f3d3",
                     "asset": "kstuff.elf",
                     "release_url": "https://example.invalid/kstuff",
                     "size": 2031528,
