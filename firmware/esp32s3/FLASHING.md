@@ -30,8 +30,12 @@ another relay is running, falls back from the requesting peer to the last
 DHCP-assigned station IP, and returns the failure reason in 400/500 response
 bodies. `/relay-status` returns JSON diagnostics for the current job (`file`,
 `state`, `connected`, elfldr HTTP `status`, drained `bytes`, `detail`) and
-returns 200 with state `idle` before any job. The bundled `kstuff.elf` is
-ElKerninoStuff (`Fenix46/kstuff-ng-14.23`) `v0.1.4`. It supports FPKG profiles
+returns 200 with state `idle` before any job. The bundled `kstuff.elf` is a
+custom build of ElKerninoStuff `v0.1.4` published by the
+`alexmi256/kstuff-ng-14.23` fork as `v0.1.4-151f3d3`, built from upstream
+`Fenix46/kstuff-ng-14.xx` (renamed from `kstuff-ng-14.23`) main `151f3d3` four
+commits after `v0.1.4`; upstream has not tagged `v0.1.5` yet and the version
+notification stays `0.1.4`. It supports FPKG profiles
 for 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42, using alias-L2/DMA
 bootstrap support for 14.00/14.10 instead of the retired WRITE_MEMORY/MP4
 far-write path, and includes 14.40/14.42 kernel offset tables, FPKG/MSGBUF
@@ -48,15 +52,20 @@ and sends a `Hello, world!` system notification. Needs a real-console run.
 
 ### kstuff v0.1.4 alias-L2 FPKG support
 
-ElKerninoStuff `v0.1.4` (`Fenix46/kstuff-ng-14.23`) supports FPKG profiles for
+ElKerninoStuff `v0.1.4` (upstream `Fenix46/kstuff-ng-14.xx`, formerly
+`kstuff-ng-14.23`) supports FPKG profiles for
 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. Its PS5 14.00/14.10
 alias-L2 FPKG support uses the DMA/alias-L2 bootstrap instead of the retired
 WRITE_MEMORY/MP4 far-write path (A53/MSGBUF verified and the 14.10 kernel table
 verified), and it includes 14.40/14.42 kernel offset tables, FPKG/MSGBUF
 profiles and ShellCore tables (14.42 reuses the 14.40 A53/ShellCore layout).
 The legacy pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY/far-write backends,
-old worker blobs and the `FPKG_FW_14_PLUS` switch were removed in v0.1.3; the
-upstream `v0.1.4` release asset is used directly with no custom build.
+old worker blobs and the `FPKG_FW_14_PLUS` switch were removed in v0.1.3. This
+image uses the fork's custom `v0.1.4-151f3d3` build of upstream main `151f3d3`
+(4 commits after `v0.1.4`; PR #13 minimal no-TF shared-area sizing without
+P2/P3 and PR #21 P3 watchdog underflow fix), not the upstream `v0.1.4` release
+asset directly; upstream has not tagged `v0.1.5` yet and the version
+notification remains `0.1.4`.
 
 `v0.1.4` speeds up alias-L2 FPKG installation with an event-driven race spin
 that stops 300 ms after the A53 coredump event is readable (8 s fallback; race
@@ -194,11 +203,18 @@ published full release automatically builds and publishes this variant too as
 non-full variant to a new release is refused; `variant=noshadowmount` with
 `publish=false` is only for a variant-only artifact build. The normal release
 includes ShadowMountPlus plus the variant assets automatically. The bundled
-`kstuff.elf` is ElKerninoStuff `v0.1.4` from
-[`Fenix46/kstuff-ng-14.23`](https://github.com/Fenix46/kstuff-ng-14.23/releases/tag/v0.1.4)
-(2,031,528 bytes, SHA-256
-`f8bcdcb34d06631cdc307df6a4b5aab83c09bb1fc6eb839470f4ddfbea02f4d9`, resolved
-directly from the upstream release asset with its `.sha256` sidecar). It
+`kstuff.elf` is a custom build of ElKerninoStuff `v0.1.4` from the fork
+[`alexmi256/kstuff-ng-14.23`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/v0.1.4-151f3d3)
+tag `v0.1.4-151f3d3`, built from upstream
+[`Fenix46/kstuff-ng-14.xx`](https://github.com/Fenix46/kstuff-ng-14.xx)
+main `151f3d3dacea660a3108052bd843d3630b27eae0` (4 commits after `v0.1.4`
+tag `475ef35`; PR #13 minimal no-TF `shared_area` sizing without P2/P3 and
+PR #21 P3 watchdog underflow fix) because upstream has not tagged `v0.1.5`
+yet. The upstream repo was renamed from `Fenix46/kstuff-ng-14.23` to
+`Fenix46/kstuff-ng-14.xx`; the fork keeps the legacy name, and the payload
+version notification stays `0.1.4`. The release asset is fetched directly with
+its `.sha256` sidecar (2,031,528 bytes, SHA-256
+`e9c6b7a003f4b15165b4c7c16c20e4238f89e7c2864f5e97cbca413a40a91cd6`). It
 primarily targets 14.23 no-TF and supports FPKG profiles for 14.00, 14.10,
 14.20, 14.22, 14.23, 14.40 and 14.42 (see the kstuff v0.1.4 alias-L2 FPKG support
 section above). nanoDNS is not bundled or

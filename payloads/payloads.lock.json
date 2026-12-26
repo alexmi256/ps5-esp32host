@@ -3,14 +3,14 @@
     {
       "file": "kstuff.elf",
       "label": "kstuff-ng",
-      "repo": "Fenix46/kstuff-ng-14.23",
-      "tag": "v0.1.4",
+      "repo": "alexmi256/kstuff-ng-14.23",
+      "tag": "v0.1.4-151f3d3",
       "asset": "kstuff.elf",
-      "published_at": "2026-12-25T10:02:10Z",
-      "release_url": "https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.4",
-      "url": "https://github.com/Fenix46/kstuff-ng-14.xx/releases/download/v0.1.4/kstuff.elf",
+      "published_at": "2026-12-26T13:09:50Z",
+      "release_url": "https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/v0.1.4-151f3d3",
+      "url": "https://github.com/alexmi256/kstuff-ng-14.23/releases/download/v0.1.4-151f3d3/kstuff.elf",
       "size": 2031528,
-      "sha256": "f8bcdcb34d06631cdc307df6a4b5aab83c09bb1fc6eb839470f4ddfbea02f4d9",
+      "sha256": "e9c6b7a003f4b15165b4c7c16c20e4238f89e7c2864f5e97cbca413a40a91cd6",
       "upstream_sha256": true
     },
     {
@@ -29,10 +29,10 @@
       "archive_sha256": "e655b6f8ed182b03ace65050250087ea9a1096510a6744b8d54327b159f4727a"
     }
   ],
-  "generated_at": "2026-12-25T14:30:22Z",
+  "generated_at": "2026-12-26T13:13:09Z",
   "site_partition_bytes": 13565952,
   "static_bytes": 2255402,
   "payload_bytes": 5699288,
   "elnino_commit": "8f31ebde107afa98dbda9a8f5ab47c6e0e87f42e",
-  "release_tag": "esp32-n16r8-kstuff-ng-v0.1.4-shadowmountplus-1.7beta14a-elnino-8f31ebd"
+  "release_tag": "esp32-n16r8-kstuff-ng-v0.1.4-151f3d3-shadowmountplus-1.7beta14a-elnino-8f31ebd"
 }

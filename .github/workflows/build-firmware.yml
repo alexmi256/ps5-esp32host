@@ -5,12 +5,12 @@ name: Build ESP32-S3 firmware
 # Leave the tag inputs empty to take each project's newest release; fill one in
 # to pin/roll back a single payload. ShadowMountPlus resolves its newest release
 # including prerelease/beta releases; kstuff resolves the newest stable release
-# of Fenix46/kstuff-ng-14.23 (ElKerninoStuff).
+# of alexmi256/kstuff-ng-14.23 (custom fork build of ElKerninoStuff).
 on:
   workflow_dispatch:
     inputs:
       kstuff:
-        description: "Fenix46/kstuff-ng-14.23 release tag (empty = newest stable release)"
+        description: "alexmi256/kstuff-ng-14.23 release tag (empty = newest stable release)"
         type: string
         default: ""
       shadowmountplus:
