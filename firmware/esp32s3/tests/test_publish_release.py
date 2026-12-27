@@ -33,10 +33,10 @@ class PublishReleaseTests(unittest.TestCase):
                 {
                     "file": "kstuff.elf",
                     "label": "kstuff-ng",
-                    "tag": "v0.1.4-151f3d3",
+                    "tag": "v0.1.6",
                     "asset": "kstuff.elf",
                     "release_url": "https://example.invalid/kstuff",
-                    "size": 2031528,
+                    "size": 2101912,
                     "sha256": "1" * 64,
                 },
                 {
@@ -49,8 +49,8 @@ class PublishReleaseTests(unittest.TestCase):
                     "sha256": "2" * 64,
                 },
             ],
-            "payload_bytes": 5699288,
-            "static_bytes": 2255402,
+            "payload_bytes": 5769672,
+            "static_bytes": 2555072,
             "site_partition_bytes": 13565952,
             "elnino_commit": "e" * 40,
             "release_tag": "fixture-tag",
@@ -74,8 +74,8 @@ class PublishReleaseTests(unittest.TestCase):
         self._write(self.variant_dist / ZIP_NAME, self.variant_zip)
         self.variant_lock = {
             "payloads": [self.lock_data["payloads"][0]],
-            "payload_bytes": 2031528,
-            "static_bytes": 2255402,
+            "payload_bytes": 2101912,
+            "static_bytes": 2555072,
             "elnino_commit": "e" * 40,
             "release_tag": "fixture-tag",
         }
@@ -111,7 +111,7 @@ class PublishReleaseTests(unittest.TestCase):
             f"{bin_sha}  ps5-host-n16r8-noshadowmount.bin\n"
             f"{zip_sha}  ps5-host-n16r8-noshadowmount.zip\n",
         )
-        self.assertEqual(plan.payload_bytes, 2031528)
+        self.assertEqual(plan.payload_bytes, 2101912)
         self.assertEqual(plan.uploads[0].size(), len(self.variant_bin))
         self.assertEqual(plan.uploads[1].size(), len(self.variant_zip))
         self.assertEqual(plan.uploads[2].size(), len(sums.encode()))
@@ -142,7 +142,7 @@ class PublishReleaseTests(unittest.TestCase):
         self.assertIn("SHA256SUMS-noshadowmount", body)
         self.assertIn(bin_sha, body)
         self.assertIn(zip_sha, body)
-        self.assertIn("`payload_bytes` 2,031,528", body)
+        self.assertIn("`payload_bytes` 2,101,912", body)
         self.assertIn("kstuff-only", body)
         self.assertIn("kstuff.elf", body)
         self.assertIn("shadowmountplus.elf", body)
@@ -180,7 +180,7 @@ class PublishReleaseTests(unittest.TestCase):
         self.assertIn("SHA256SUMS-noshadowmount", files_line)
         self.assertIn(f"({len(self.variant_bin):,})", files_line)
         self.assertIn("No-ShadowMountPlus variant", output)
-        self.assertIn("`payload_bytes` 2,031,528", output)
+        self.assertIn("`payload_bytes` 2,101,912", output)
 
     def test_notes_file_gets_variant_section_unless_already_present(self):
         notes_file = Path(self.tmp.name) / "notes.md"

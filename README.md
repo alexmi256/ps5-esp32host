@@ -163,7 +163,7 @@ pins tag, size and SHA-256 in
 | Bundled file | Source |
 | --- | --- |
 | `hello_world.elf` | Test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification; bundled for manual diagnostics only |
-| `kstuff.elf` | [ElKerninoStuff custom build: alexmi256/kstuff-ng-14.23 `v0.1.4-151f3d3`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/v0.1.4-151f3d3) (upstream Fenix46/kstuff-ng-14.xx main `151f3d3`) |
+| `kstuff.elf` | [ElKerninoStuff `v0.1.6`: Fenix46/kstuff-ng-14.xx](https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.6) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases); auto-sent 10 seconds after kstuff's relay completes |
 
 `payloads/hello_world.elf` (112,784 bytes, SHA-256
@@ -185,21 +185,16 @@ ElNino or Relapse R2.
 
 ### kstuff build details
 
-The bundled `kstuff.elf` is an ElKerninoStuff `v0.1.4` **custom build**:
+The bundled `kstuff.elf` is the upstream ElKerninoStuff `v0.1.6` release from
+the canonical [`Fenix46/kstuff-ng-14.xx`](https://github.com/Fenix46/kstuff-ng-14.xx)
+repository (tag `v0.1.6`, main HEAD `c74cbcc419adb19404d1bb5d6e54e810d4637d75`):
 
-- Fork: [`alexmi256/kstuff-ng-14.23`](https://github.com/alexmi256/kstuff-ng-14.23/releases/tag/v0.1.4-151f3d3)
-  release tag `v0.1.4-151f3d3`
-- Size / SHA-256: 2,031,528 bytes /
-  `e9c6b7a003f4b15165b4c7c16c20e4238f89e7c2864f5e97cbca413a40a91cd6`
-- Upstream base: [`Fenix46/kstuff-ng-14.xx`](https://github.com/Fenix46/kstuff-ng-14.xx)
-  main `151f3d3dacea660a3108052bd843d3630b27eae0`, 4 commits after `v0.1.4`
-  tag `475ef35`
-- Why a fork build: upstream has not tagged `v0.1.5` yet. The extra commits
-  merge PR #13 (properly size `shared_area` for `KSTUFF_KELF_NO_TF` without
-  P2/P3) and PR #21 (ignore P3 watchdog timestamps newer than now; P3 watchdog
-  underflow fix). The version notification remains `0.1.4`.
-- Upstream repo was renamed from `Fenix46/kstuff-ng-14.23` to
-  `Fenix46/kstuff-ng-14.xx`; the fork keeps the legacy name.
+- Release: [Fenix46/kstuff-ng-14.xx `v0.1.6`](https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.6)
+- Type: `kstuff.elf`, 2,101,912 bytes, SHA-256
+  `d9fed3a5a854c1b8a4dc24e5ad69e7fe4b33e60bda374d710b49d60f53dc74b9`
+  (verified against the release's `.sha256` sidecar; upstream also ships
+  `repo.json` and an icon)
+- `payloads.py` selects `kstuff.elf` directly from the release assets.
 
 Supported FPKG profiles: **14.00, 14.10, 14.20, 14.22, 14.23, 14.40, 14.42**.
 
@@ -210,7 +205,22 @@ Supported FPKG profiles: **14.00, 14.10, 14.20, 14.22, 14.23, 14.40, 14.42**.
 - **Removed in v0.1.3**: legacy pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY
   backends, old worker blobs and the `FPKG_FW_14_PLUS` switch.
 
-#### v0.1.4 alias-L2 speedups
+#### v0.1.5 / v0.1.6 updates
+
+- **v0.1.5** fixed rest-mode wake kernel panics with an open FPKG game on 14.42
+  (upstream #28), generalized the fix across all 14.x (#29; 14.20 reuses the
+  14.22 delta, unverified), and fixed legacy PS4 FPKG repeated-mount failures
+  (`0x80020060`) with fresh 16-bit fake-key handle generation (#30).
+- **v0.1.6** speeds up alias-L2 FPKG installation by polling the DMA reply
+  header and coredump idle state (upstream #108 / PR #39), fixes
+  `cleanup_resume` profile sync/address base on 14.00 and 14.20 (#38), reuses
+  the resident patch on no-mount rest-mode wake, and adds APPSWAP/A53MM settle
+  waits, TSS IST placement before IDT repointing, ClearKey unscoped unmount
+  cleanup, a trophy launch gate on all 14.xx, and rejected crypto/P3
+  diagnostics. It also adds `repo.json` + icon and
+  `tests/analyze_kstuff_log.py`.
+
+#### v0.1.4 alias-L2 speedups (historical)
 
 - Event-driven race spin stops 300 ms after the A53 coredump event is readable
   (8 s fallback); race phase ~32 s → ~12 s.
@@ -220,7 +230,7 @@ Supported FPKG profiles: **14.00, 14.10, 14.20, 14.22, 14.23, 14.40, 14.42**.
 - Timing diagnostics `DIAG RACE`, `DIAG ALIASREAD` and `DIAG INSTALL` are
   written to klog and `/data/kstuff_p3.log`.
 - Measured FPKG patch install: ~51.4 s → ~20.2 s across 14.00–14.42
-  (contributor: eymenhuda, PR #17).
+  (contributor: eymenhuda, PR #17). `v0.1.6` builds on these speedups.
 
 14.23 remains the primary hardware-verified target; 14.20, 14.22, 14.40 and
 14.42 profiles are supported. ShadowMountPlus 1.7beta14a declares support for
@@ -242,7 +252,7 @@ package lock and image, and patches the staged ElNino overlay's
 `ELNINO_AUTO_PAYLOADS` list to `['kstuff.elf']`. ElNino then auto-sends only
 kstuff (the 10-second pause is only inserted between multiple configured
 payloads). Its packaged `payloads.lock.json` drops ShadowMountPlus and records
-kstuff-only `payload_bytes` (2,031,528), while keeping `static_bytes` and the
+kstuff-only `payload_bytes` (2,101,912), while keeping `static_bytes` and the
 ElNino commit.
 
 A variant-only build is available from **Actions → Build ESP32-S3 firmware →
@@ -255,14 +265,22 @@ non-full variant is refused), or locally by adding
 
 The image serves the ElNino chain from the pinned
 [BreadJS/elnino](https://github.com/BreadJS/elnino) submodule at commit
-`8f31ebd`. It provides the ElNino site and its exact upstream `elfldr.elf`
-under `/elnino/`.
+`c8f63be` (`c8f63be06bd127b2af18460a9482a6ba1ca77199`). It provides the ElNino
+site and its exact upstream `elfldr.elf` under `/elnino/`.
 
-The `8f31ebd` update adds PS5 14.40/14.42 support: new
-`src/firmware/offsets/14.40.js`, `14.42.js`,
-`src/firmware/calibration/14.40.js`, `14.42.js`, plus updated `supported.js`,
-`boot.fast.js`, `arw.js` and `fontranges-entry.js`. All four new firmware files
-are staged.
+The `c8f63be` update (9 commits after `8f31ebd`) batches beacon telemetry in the
+native hot path instead of flushing on every step, hardens fd-table reclaim by
+retrying `P12FD_ENTRY_MISS` in-run, reduces WebContent memory pressure by
+keeping a rolling `FR_SPRAY_KEEP = 8` font-range spray window instead of all
+sprays, and logs an observer-client-missing restart message. It updates the
+staged `src/core.js` (adds a CPU-affinity status step), `src/native/boot.fast.js`
+(680,111 → 978,998 bytes, including probe debug sections), `src/webkit/arw.js`
+and `src/webkit/fontranges-entry.js`; `src/main.js` is unchanged, so the online
+Payload Manager suppression anchors still apply. Supported firmwares remain
+14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42 (14.40/14.42 support arrived
+in `8f31ebd`). Upstream's local Node host helper now also ships `start.sh` and
+`certs/localhost.pem` alongside `tools/host.js`; none are staged because the
+ESP32 serves the site itself.
 
 Automatic 14.x payload delivery comes from a repo-owned overlay,
 `firmware/esp32s3/elnino-overlay/payload-sender.js`, which `prepare.py` stages
@@ -273,7 +291,8 @@ success. The `elnino/` submodule itself is untouched.
 
 - **Omitted:** `project-logo.png`, `README.md`, `LICENSE`,
   `payloads/pldmgr_v0.6.6.elf`, `src/native/boot.js`,
-  `src/native/boot.original.js`, `src/poc/payload.js`.
+  `src/native/boot.original.js`, `src/poc/payload.js`, `tools/host.js`,
+  `start.sh` and `certs/localhost.pem`.
 - Strips the logo line from `index.html`.
 - Patches only the staged `src/main.js` to load and call the overlay sender,
   then `return;` before upstream's pldmgr autoload block.
@@ -301,7 +320,7 @@ The workflow downloads the assets, builds the full firmware in the ESP-IDF
 no-ShadowMountPlus variant in the same job. It publishes both asset sets in one
 release whose tag names the payload set and ElNino short commit, for example:
 
-`esp32-n16r8-kstuff-ng-v0.1.4-151f3d3-shadowmountplus-1.7beta14a-elnino-8f31ebd`
+`esp32-n16r8-kstuff-ng-v0.1.6-shadowmountplus-1.7beta14a-elnino-c8f63be`
 
 ### SPIFFS budget
 
@@ -310,9 +329,9 @@ site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
 **70 %** of it.
 
-- Full staged set: **7,954,690 bytes** (~7.59 MiB: 5.44 MiB payloads + 2.15 MiB
-  site/exploit/ElNino), 83.8 % of the 70 % budget, with ~1.47 MiB headroom.
-- `noshadowmount` variant: **4,286,907 bytes** (~4.09 MiB, 45.1 % of the same
+- Full staged set: **8,324,744 bytes** (~7.94 MiB: 5.50 MiB payloads + 2.44 MiB
+  site/exploit/ElNino), 87.7 % of the 70 % budget, with ~1.12 MiB headroom.
+- `noshadowmount` variant: **4,656,961 bytes** (~4.44 MiB, 49.0 % of the same
   budget).
 
 ## Updating ElNino (new firmware support)
