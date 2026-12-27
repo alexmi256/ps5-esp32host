@@ -48,10 +48,14 @@ REQUIRED_ELNINO_OVERLAY_FILES = (
 EXCLUDED_ELNINO_FILES = (
     "project-logo.png",
     "README.md",
+    "LICENSE",
+    "payloads/pldmgr_v0.6.6.elf",
     "src/native/boot.js",
     "src/native/boot.original.js",
     "src/poc/payload.js",
     "tools/host.js",
+    "start.sh",
+    "certs/localhost.pem",
 )
 VARIANTS = ("full", "noshadowmount")
 SHADOWMOUNT_FILE = "shadowmountplus.elf"

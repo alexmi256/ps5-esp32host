@@ -94,9 +94,13 @@ class PrepareTests(unittest.TestCase):
             "src/firmware/calibration/14.40.js": b"calibration 14.40",
             "src/firmware/offsets/14.42.js": b"offsets 14.42",
             "src/firmware/calibration/14.42.js": b"calibration 14.42",
+            "src/webkit/arw.js": b"arw",
+            "src/webkit/fontranges-entry.js": b"fontranges",
             "LICENSE": b"upstream license",
             "payloads/pldmgr_v0.6.6.elf": b"\x7fELF fixture pldmgr",
             "tools/host.js": b"upstream local host helper",
+            "start.sh": b"#!/usr/bin/env bash\n",
+            "certs/localhost.pem": b"local node host certificate",
         }
         for relative, data in self.elnino_files.items():
             self._write(self.elnino / relative, data)
@@ -143,12 +147,14 @@ class PrepareTests(unittest.TestCase):
             "elnino/src/firmware/calibration/14.40.js",
             "elnino/src/firmware/offsets/14.42.js",
             "elnino/src/firmware/calibration/14.42.js",
+            "elnino/src/webkit/arw.js",
+            "elnino/src/webkit/fontranges-entry.js",
             "elnino/src/payload-sender.js",
         })
         for omitted in ("project-logo.png", "README.md", "LICENSE",
                         "payloads/pldmgr_v0.6.6.elf", "src/native/boot.js",
                         "src/native/boot.original.js", "src/poc/payload.js",
-                        "tools/host.js"):
+                        "tools/host.js", "start.sh", "certs/localhost.pem"):
             self.assertFalse((site / "elnino" / omitted).exists(), omitted)
 
         staged_index = (site / "elnino" / "index.html").read_bytes()
@@ -334,6 +340,8 @@ class PrepareTests(unittest.TestCase):
             "elnino/src/firmware/calibration/14.40.js",
             "elnino/src/firmware/offsets/14.42.js",
             "elnino/src/firmware/calibration/14.42.js",
+            "elnino/src/webkit/arw.js",
+            "elnino/src/webkit/fontranges-entry.js",
             "elnino/src/payload-sender.js",
         })
         self.assertFalse((site / "payloads" / "shadowmountplus.elf").exists())
