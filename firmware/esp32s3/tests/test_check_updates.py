@@ -65,15 +65,15 @@ class CheckUpdatesTests(unittest.TestCase):
         self.lock_path = Path(self.tmp.name) / "payloads.lock.json"
         self.elnino_sha = "a" * 40
         self.kstuff_releases = [
+            release("v0.1.7", "2026-12-28T14:32:41Z"),
             release("v0.1.6", "2026-12-27T10:57:24Z"),
-            release("v0.1.5", "2026-12-26T16:22:37Z"),
         ]
         self.shadow_releases = [
             release("1.17beta13b", "2026-12-23T17:28:46Z", prerelease=False),
             release("1.7beta14a", "2026-12-23T20:47:47Z", prerelease=True),
         ]
 
-    def write_lock(self, *, kstuff_tag="v0.1.6", shadow_tag="1.7beta14a",
+    def write_lock(self, *, kstuff_tag="v0.1.7", shadow_tag="1.7beta14a",
                    elnino_commit=None, include_elnino=True):
         lock = {
             "payloads": [
@@ -152,7 +152,7 @@ class CheckUpdatesTests(unittest.TestCase):
         cases = [
             ("ElNino", {"elnino_sha": "b" * 40}),
             ("ElKerninoStuff", {"kstuff_releases": [
-                release("v0.1.7", "2026-12-28T14:32:41Z"),
+                release("v0.1.8", "2026-12-28T15:00:00Z"),
                 *self.kstuff_releases,
             ]}),
             ("ShadowMountPlus", {"shadow_releases": [
@@ -201,10 +201,11 @@ class CheckUpdatesTests(unittest.TestCase):
         # kstuff is stable-only; drafts, prereleases, asset-less releases and
         # wrong assets are skipped. ShadowMountPlus includes usable betas.
         self.kstuff_releases = [
-            release("v0.2.0", "2026-12-28T04:00:00Z", draft=True),
-            release("v0.1.9", "2026-12-28T03:00:00Z", prerelease=True),
-            release("v0.1.8", "2026-12-28T02:00:00Z", asset=None),
-            release("v0.1.7", "2026-12-28T01:00:00Z", asset="notes.txt"),
+            release("v0.2.0", "2026-12-29T04:00:00Z", draft=True),
+            release("v0.1.11", "2026-12-29T03:00:00Z", prerelease=True),
+            release("v0.1.10", "2026-12-29T02:00:00Z", asset=None),
+            release("v0.1.8", "2026-12-29T01:00:00Z", asset="notes.txt"),
+            release("v0.1.7", "2026-12-28T14:32:41Z"),
             release("v0.1.6", "2026-12-27T10:57:24Z"),
         ]
         self.shadow_releases = [
@@ -213,7 +214,7 @@ class CheckUpdatesTests(unittest.TestCase):
             release("1.7beta14a", "2026-12-23T20:47:25Z", prerelease=True),
             release("1.17beta13b", "2026-12-23T17:28:46Z", prerelease=False),
         ]
-        self.write_lock(kstuff_tag="v0.1.6", shadow_tag="1.7beta14a")
+        self.write_lock(kstuff_tag="v0.1.7", shadow_tag="1.7beta14a")
         code, stdout, stderr = self.run_main()
         self.assertEqual(code, 0)
         self.assertEqual(stderr, "")
@@ -222,7 +223,7 @@ class CheckUpdatesTests(unittest.TestCase):
             "ElKerninoStuff: False\n"
             "ShadowMountPlus: False\n"
         ))
-        self.write_lock(kstuff_tag="v0.1.5", shadow_tag="1.17beta13b")
+        self.write_lock(kstuff_tag="v0.1.6", shadow_tag="1.17beta13b")
         code, stdout, stderr = self.run_main()
         self.assertEqual(code, 0)
         self.assertEqual(stderr, "")

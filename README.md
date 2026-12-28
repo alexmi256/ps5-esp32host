@@ -163,7 +163,7 @@ pins tag, size and SHA-256 in
 | Bundled file | Source |
 | --- | --- |
 | `hello_world.elf` | Test payload built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0); sends a `Hello, world!` system notification; bundled for manual diagnostics only |
-| `kstuff.elf` | [ElKerninoStuff `v0.1.6`: Fenix46/kstuff-ng-14.xx](https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.6) |
+| `kstuff.elf` | [ElKerninoStuff `v0.1.7`: Fenix46/kstuff-ng-14.xx](https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.7) |
 | `shadowmountplus.elf` | [drakmor/ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus/releases); auto-sent 10 seconds after kstuff's relay completes |
 
 `payloads/hello_world.elf` (112,784 bytes, SHA-256
@@ -185,13 +185,13 @@ ElNino or Relapse R2.
 
 ### kstuff build details
 
-The bundled `kstuff.elf` is the upstream ElKerninoStuff `v0.1.6` release from
+The bundled `kstuff.elf` is the upstream ElKerninoStuff `v0.1.7` release from
 the canonical [`Fenix46/kstuff-ng-14.xx`](https://github.com/Fenix46/kstuff-ng-14.xx)
-repository (tag `v0.1.6`, main HEAD `c74cbcc419adb19404d1bb5d6e54e810d4637d75`):
+repository (tag `v0.1.7`, main HEAD `f95aaa9f18df08e31e37b465a405435b8f53e3d8`):
 
-- Release: [Fenix46/kstuff-ng-14.xx `v0.1.6`](https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.6)
-- Type: `kstuff.elf`, 2,101,912 bytes, SHA-256
-  `d9fed3a5a854c1b8a4dc24e5ad69e7fe4b33e60bda374d710b49d60f53dc74b9`
+- Release: [Fenix46/kstuff-ng-14.xx `v0.1.7`](https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.7)
+- Type: `kstuff.elf`, 2,093,736 bytes, SHA-256
+  `f5d7b79fa77aea4f26bdd1396c2c3013f3316b9737ade499bba3ec4a121429da`
   (verified against the release's `.sha256` sidecar; upstream also ships
   `repo.json` and an icon)
 - `payloads.py` selects `kstuff.elf` directly from the release assets.
@@ -205,7 +205,7 @@ Supported FPKG profiles: **14.00, 14.10, 14.20, 14.22, 14.23, 14.40, 14.42**.
 - **Removed in v0.1.3**: legacy pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY
   backends, old worker blobs and the `FPKG_FW_14_PLUS` switch.
 
-#### v0.1.5 / v0.1.6 updates
+#### v0.1.5 / v0.1.6 / v0.1.7 updates
 
 - **v0.1.5** fixed rest-mode wake kernel panics with an open FPKG game on 14.42
   (upstream #28), generalized the fix across all 14.x (#29; 14.20 reuses the
@@ -219,6 +219,14 @@ Supported FPKG profiles: **14.00, 14.10, 14.20, 14.22, 14.23, 14.40, 14.42**.
   cleanup, a trophy launch gate on all 14.xx, and rejected crypto/P3
   diagnostics. It also adds `repo.json` + icon and
   `tests/analyze_kstuff_log.py`.
+- **v0.1.7** fixes PS4 DLC/add-on RIF handling (ShellCore signature scan and
+  RifMgr result-mapping path, verified on 14.23 with Cuphead + DLC), hardens
+  boot and stability (boot sleeps removed, mprotect walk, BearSSL stack
+  protector, klogk gating, A53 patch after S3 wake, rest-mode resume fixes and
+  PPFS cleanup), and fixes kernel/FPKG/FSELF handling (ASLR disable on
+  14.00–14.42, FPKG key generation and 14.20 profile sync, GSBASE/indirect
+  syscall/P3, TSS IST/CPU affinity and NPDRM debug-RIF ioctl emulation). CI
+  workflows also run on the `dev` branch.
 
 #### v0.1.4 alias-L2 speedups (historical)
 
@@ -230,7 +238,7 @@ Supported FPKG profiles: **14.00, 14.10, 14.20, 14.22, 14.23, 14.40, 14.42**.
 - Timing diagnostics `DIAG RACE`, `DIAG ALIASREAD` and `DIAG INSTALL` are
   written to klog and `/data/kstuff_p3.log`.
 - Measured FPKG patch install: ~51.4 s → ~20.2 s across 14.00–14.42
-  (contributor: eymenhuda, PR #17). `v0.1.6` builds on these speedups.
+  (contributor: eymenhuda, PR #17). `v0.1.7` builds on these speedups.
 
 14.23 remains the primary hardware-verified target; 14.20, 14.22, 14.40 and
 14.42 profiles are supported. ShadowMountPlus 1.7beta14a declares support for
@@ -252,7 +260,7 @@ package lock and image, and patches the staged ElNino overlay's
 `ELNINO_AUTO_PAYLOADS` list to `['kstuff.elf']`. ElNino then auto-sends only
 kstuff (the 10-second pause is only inserted between multiple configured
 payloads). Its packaged `payloads.lock.json` drops ShadowMountPlus and records
-kstuff-only `payload_bytes` (2,101,912), while keeping `static_bytes` and the
+kstuff-only `payload_bytes` (2,093,736), while keeping `static_bytes` and the
 ElNino commit.
 
 A variant-only build is available from **Actions → Build ESP32-S3 firmware →
@@ -320,7 +328,7 @@ The workflow downloads the assets, builds the full firmware in the ESP-IDF
 no-ShadowMountPlus variant in the same job. It publishes both asset sets in one
 release whose tag names the payload set and ElNino short commit, for example:
 
-`esp32-n16r8-kstuff-ng-v0.1.6-shadowmountplus-1.7beta14a-elnino-c8f63be`
+`esp32-n16r8-kstuff-ng-v0.1.7-shadowmountplus-1.7beta14a-elnino-c8f63be`
 
 From a checkout you can dispatch the same workflow with `just release`
 (requires GitHub CLI `gh`, authenticated or with `GITHUB_TOKEN`/`GH_TOKEN`).
@@ -328,13 +336,17 @@ It prints the run URL and waits for completion unless `--no-wait` is passed;
 local ESP-IDF is not required.
 
 Pushes to `main` also run **Build ESP32-S3 firmware** automatically. A push
-builds both the full and no-ShadowMountPlus variants, then publishes the
-computed release tag only if that tag does not already exist; an existing tag
-is a notice/no-op (push never forces or overwrites a release). Pull requests
-and manual dispatches with `publish=false` never publish, and
-`variant=noshadowmount` still cannot publish. This means merging an automated
-pin-update PR (or updating pins manually on `main`) releases the new firmware
-without a separate manual dispatch.
+build reads the kstuff and ShadowMountPlus tags from the committed
+`payloads/payloads.lock.json`, passes them explicitly to `payloads.py`, and
+fails if the downloaded payload metadata or computed release tag drifts from
+that lock; it never resolves "newest" upstream releases. It builds both the
+full and no-ShadowMountPlus variants, then publishes the computed release tag
+only if that tag does not already exist; an existing tag is a notice/no-op
+(push never forces or overwrites a release). Pull requests and manual
+dispatches with `publish=false` never publish, and `variant=noshadowmount`
+still cannot publish. This means merging an automated pin-update PR (or
+updating pins manually on `main`) releases the new firmware without a separate
+manual dispatch.
 
 ### SPIFFS budget
 
@@ -343,9 +355,10 @@ site and pruned ElNino files (including the staged payload-sender overlay) must
 fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
 **70 %** of it.
 
-- Full staged set: **8,324,744 bytes** (~7.94 MiB: 5.50 MiB payloads + 2.44 MiB
-  site/exploit/ElNino), 87.7 % of the 70 % budget, with ~1.12 MiB headroom.
-- `noshadowmount` variant: **4,656,961 bytes** (~4.44 MiB, 49.0 % of the same
+- Full staged set: **8,316,568 bytes** (~7.93 MiB: 5.49 MiB payloads + 2.44 MiB
+  site/exploit/ElNino), 87.6 % of the 70 % budget (61 % of the 12.94 MiB
+  partition), with ~1.12 MiB headroom.
+- `noshadowmount` variant: **4,648,785 bytes** (~4.43 MiB, 49.0 % of the same
   budget).
 
 ## Automated updates and releases
@@ -427,7 +440,7 @@ stderr; API, network or lock errors exit nonzero instead of reporting `False`):
 
 ```text
 ElNino: False
-ElKerninoStuff: True
+ElKerninoStuff: False
 ShadowMountPlus: False
 ```
 
@@ -443,9 +456,9 @@ ShadowMountPlus: False
   stable-first sorting), skipping drafts and asset-less releases.
 
 This is the expected result on current `main`: ElNino `c8f63be`,
-ShadowMountPlus `1.7beta14a` and kstuff `v0.1.6` are packaged, and kstuff
-`v0.1.7` is now available upstream. To refresh the pins after reviewing the
-report, run:
+ShadowMountPlus `1.7beta14a` and kstuff `v0.1.7` are packaged and match the
+newest allowed upstream releases, so all three report `False`. When a report
+shows `True`, refresh the pins after reviewing it:
 
 ```bash
 just check-updates

@@ -1,13 +1,15 @@
 name: Build ESP32-S3 firmware
 
 # Pull requests build and verify the image without publishing. Pushes to main
-# also build both variants and publish a release when the computed release tag
-# does not exist yet. Run this from the Actions tab whenever one of the bundled
-# PS5 payloads ships a new release.
-# Leave the tag inputs empty to take each project's newest release; fill one in
-# to pin/roll back a single payload. ShadowMountPlus resolves its newest release
-# including prerelease/beta releases; kstuff resolves the newest stable release
-# of Fenix46/kstuff-ng-14.xx (ElKerninoStuff).
+# build exactly the payload pins committed in payloads/payloads.lock.json, then
+# build both variants and publish a release when the computed release tag does
+# not exist yet. Run this from the Actions tab whenever one of the bundled PS5
+# payloads ships a new release.
+# Manual dispatch leaves the tag inputs empty to take each project's newest
+# release; fill one in to pin/roll back a single payload. ShadowMountPlus
+# resolves its newest release including prerelease/beta releases; kstuff
+# resolves the newest stable release of Fenix46/kstuff-ng-14.xx
+# (ElKerninoStuff). Push builds never resolve newest releases.
 on:
   workflow_dispatch:
     inputs:
@@ -91,16 +93,123 @@ jobs:
       - name: Run local check gate
         run: bash tools/check.sh
 
+      - name: Read committed payload lock tags
+        id: lock
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          python3 - payloads/payloads.lock.json >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          lock = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          entries = {
+              entry.get("file"): entry
+              for entry in lock.get("payloads", [])
+              if isinstance(entry, dict)
+          }
+          values = {}
+          for filename, key in (
+              ("kstuff.elf", "kstuff"),
+              ("shadowmountplus.elf", "shadowmountplus"),
+          ):
+              entry = entries.get(filename)
+              tag = entry.get("tag", "").strip() if isinstance(entry, dict) else ""
+              if not tag:
+                  raise SystemExit(
+                      f"payloads/payloads.lock.json does not pin {filename}"
+                  )
+              values[key] = tag
+          if not lock.get("release_tag"):
+              raise SystemExit("payloads/payloads.lock.json has no release_tag")
+          print(f"kstuff={values['kstuff']}")
+          print(f"shadowmountplus={values['shadowmountplus']}")
+          print(f"release_tag={lock['release_tag']}")
+          PY
+
       - name: Resolve and download bundled PS5 payloads
         id: payloads
         working-directory: firmware/esp32s3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_KSTUFF: ${{ inputs.kstuff }}
+          INPUT_SHADOWMOUNT: ${{ inputs.shadowmountplus }}
+          LOCKED_KSTUFF: ${{ steps.lock.outputs.kstuff }}
+          LOCKED_SHADOWMOUNT: ${{ steps.lock.outputs.shadowmountplus }}
         run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ]; then
+            kstuff="$LOCKED_KSTUFF"
+            shadowmountplus="$LOCKED_SHADOWMOUNT"
+            if [ -z "$kstuff" ] || [ -z "$shadowmountplus" ]; then
+              echo "::error::Could not read locked kstuff/ShadowMountPlus tags from payloads/payloads.lock.json" >&2
+              exit 1
+            fi
+            cp ../../payloads/payloads.lock.json "$RUNNER_TEMP/committed-payloads.lock.json"
+          else
+            kstuff="$INPUT_KSTUFF"
+            shadowmountplus="$INPUT_SHADOWMOUNT"
+          fi
           python tools/payloads.py \
-            --kstuff "${{ inputs.kstuff }}" \
-            --shadowmountplus "${{ inputs.shadowmountplus }}" \
+            --kstuff "$kstuff" \
+            --shadowmountplus "$shadowmountplus" \
             --github-output "$GITHUB_OUTPUT"
+
+      - name: Verify pushed build kept the committed payload lock
+        if: github.event_name == 'push'
+        working-directory: firmware/esp32s3
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/committed-payloads.lock.json" ../../payloads/payloads.lock.json <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          committed = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          current = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+
+          def payload_map(lock):
+              entries = lock.get("payloads")
+              if not isinstance(entries, list):
+                  raise SystemExit("payloads lock has no payloads list")
+              return {
+                  entry["file"]: entry
+                  for entry in entries
+                  if isinstance(entry, dict) and "file" in entry
+              }
+
+          committed_payloads = payload_map(committed)
+          current_payloads = payload_map(current)
+          committed_tags = {
+              name: entry.get("tag") for name, entry in committed_payloads.items()
+          }
+          current_tags = {
+              name: entry.get("tag") for name, entry in current_payloads.items()
+          }
+          if current_tags != committed_tags:
+              raise SystemExit(
+                  f"push build changed payload lock tags: committed {committed_tags}, "
+                  f"workspace {current_tags}"
+              )
+          committed_tag = committed.get("release_tag")
+          current_tag = current.get("release_tag")
+          if not committed_tag or current_tag != committed_tag:
+              raise SystemExit(
+                  f"push build computed release tag {current_tag!r} does not match "
+                  f"committed lock {committed_tag!r}"
+              )
+          if current_payloads != committed_payloads:
+              changed = sorted(
+                  name
+                  for name in set(committed_payloads) | set(current_payloads)
+                  if committed_payloads.get(name) != current_payloads.get(name)
+              )
+              raise SystemExit(
+                  "push build changed locked payload assets for: " + ", ".join(changed)
+              )
+          PY
 
       - name: Stage site and TLS identity
         working-directory: firmware/esp32s3
