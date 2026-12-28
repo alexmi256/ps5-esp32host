@@ -68,7 +68,12 @@ def packaged_elnino_commit(lock: dict) -> str:
     """Return the packaged ElNino commit from the lock or the gitlink fallback."""
     commit = lock.get("elnino_commit")
     if isinstance(commit, str) and commit.strip():
-        return commit.strip()
+        commit = commit.strip()
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", commit):
+            raise CheckUpdatesError(
+                f"Payload lock has invalid elnino_commit: {commit!r}"
+            )
+        return commit
     try:
         result = subprocess.run(
             ["git", "ls-tree", "HEAD", "elnino"],
@@ -123,8 +128,10 @@ def latest_elnino_commit(token: str | None) -> str:
         f"/repos/{ELNINO_REPO}/commits/{ELNINO_BRANCH}", token
     )
     sha = data.get("sha") if isinstance(data, dict) else None
-    if not isinstance(sha, str) or not sha.strip():
-        raise CheckUpdatesError(f"{ELNINO_REPO} {ELNINO_BRANCH} returned no commit SHA")
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", sha.strip()):
+        raise CheckUpdatesError(
+            f"{ELNINO_REPO} {ELNINO_BRANCH} returned an invalid commit SHA: {sha!r}"
+        )
     return sha.strip()
 
 

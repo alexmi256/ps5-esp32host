@@ -280,6 +280,32 @@ class CheckUpdatesTests(unittest.TestCase):
                 self.assertEqual(stdout.getvalue(), "")
                 self.assertIn(expected, stderr.getvalue())
 
+    def test_malformed_elnino_commit_is_lock_error(self):
+        self.write_lock(elnino_commit="garbage")
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with mock.patch.object(payloads, "github_token", return_value=None), \
+                contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            code = check_updates.main(["--lock", str(self.lock_path)])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("invalid elnino_commit", stderr.getvalue())
+
+    def test_malformed_upstream_elnino_sha_is_error(self):
+        self.write_lock()
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with mock.patch.object(payloads, "api_json",
+                               return_value={"sha": "not-a-sha"}), \
+                mock.patch.object(payloads, "github_token", return_value=None), \
+                contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            code = check_updates.main(["--lock", str(self.lock_path)])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("invalid commit SHA", stderr.getvalue())
+
     def test_elnino_commit_falls_back_to_git_ls_tree(self):
         self.write_lock(include_elnino=False)
         result = subprocess.CompletedProcess(

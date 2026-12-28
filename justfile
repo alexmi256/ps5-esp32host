@@ -112,8 +112,7 @@ clean:
     @rm -rf -- firmware/esp32s3/build firmware/esp32s3/site firmware/esp32s3/dist \
       firmware/esp32s3/dist-full firmware/esp32s3/certs firmware/esp32s3/sdkconfig \
       firmware/esp32s3/sdkconfig.old firmware/esp32s3/managed_components \
-      firmware/esp32s3/build-manifest.json firmware/esp32s3/elnino.lock.json \
-      build-manifest.json elnino.lock.json build site dist certs
+      firmware/esp32s3/build-manifest.json firmware/esp32s3/elnino.lock.json
     @echo "Removed local build, staging, dist and generated lock artifacts."
 
 # Flash a locally built firmware package to port (default /dev/ttyACM0).
