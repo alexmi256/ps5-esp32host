@@ -18,6 +18,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -70,6 +71,22 @@ SPECS: tuple[Spec, ...] = (
          "ShadowMountPlus_{tag}.zip", "ShadowMountPlus",
          archive_member="shadowmountplus.elf", allow_prerelease=True),
 )
+
+
+def github_token() -> str | None:
+    """Return a GitHub token from the environment or ``gh auth token``."""
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        return token
+    try:
+        result = subprocess.run(["gh", "auth", "token"], capture_output=True,
+                                text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    token = result.stdout.strip()
+    return token or None
 
 
 def request(url: str, token: str | None, accept: str = "application/vnd.github+json"):
@@ -389,7 +406,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    token = github_token()
     directory = Path(args.payload_dir).expanduser().resolve()
     pairs = [(spec, getattr(args, spec.label.lower().replace("-", ""))) for spec in SPECS]
     lock = fetch(pairs, token, directory)

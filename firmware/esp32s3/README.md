@@ -201,7 +201,18 @@ python tools/package.py
 
 To build the optional no-ShadowMountPlus image instead, add
 `--variant noshadowmount` to `prepare.py`, `package.py` and
-`verify_package.py` (the default `full` variant keeps ShadowMountPlus). Both
+`verify_package.py` (the default `full` variant keeps ShadowMountPlus). If
+[`just`](https://github.com/casey/just) is installed, the root `justfile`
+wraps these steps: `just build [full|noshadowmount]` runs `check`, payloads,
+`prepare.py`, ESP-IDF target/build, `package.py` and `verify_package.py`
+(requiring ESP-IDF v5.4.2 via `PATH` or `IDF_PATH/export.sh`, with a clear
+error if missing). `just check-updates` reports newer ElNino/ElKerninoStuff/
+ShadowMountPlus updates as three `<Package>: True|False` lines, `just update`
+advances the `elnino` submodule and payload pins in the working tree without
+committing, `just payloads` refreshes `payloads.lock.json`/ELFs, and
+`just release [kstuff] [shadowmountplus] [force] [--no-wait]` dispatches the
+GitHub release workflow (uses `gh`/`GITHUB_TOKEN` and needs no local ESP-IDF).
+`just` is optional; `bash tools/check.sh` and CI do not require it. Both
 variants keep the standard `ps5-host-n16r8.*` package filenames locally; the
 variant omits `payloads/shadowmountplus.elf` from the staged site/manifest and
 filters it out of the packaged `payloads.lock.json` (with `payload_bytes`

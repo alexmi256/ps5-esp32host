@@ -246,8 +246,16 @@ as `elnino_commit` in `payloads.lock.json`, both locks are packaged with the
 release, and the release tag includes the ElNino short commit (for example
 `...-elnino-c8f63be`).
 
-Run `bash tools/check.sh` from the repository root before building. Full build
-and payload-pinning/publishing instructions are in [README.md](README.md).
+Run `bash tools/check.sh` from the repository root before building. If
+[`just`](https://github.com/casey/just) is installed, `just build` (or
+`just build noshadowmount`) runs the local check, payload refresh, staging,
+ESP-IDF build, packaging and verification sequence; it requires ESP-IDF v5.4.2
+on `PATH` or sourced via `export.sh`. `just check-updates` reports newer
+upstream ElNino/ElKerninoStuff/ShadowMountPlus pins without changing the
+repository, and `just update` refreshes the `elnino` submodule and payload lock
+in the working tree. `just` is optional; the standalone `bash tools/check.sh`
+gate does not require it. Full build and payload-pinning/publishing
+instructions are in [README.md](README.md).
 
 When upstream ElNino marks a new PS5 firmware supported, bump the `elnino`
 submodule, update the supported firmware statements here and in the two
