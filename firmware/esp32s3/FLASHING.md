@@ -31,14 +31,21 @@ DHCP-assigned station IP, and returns the failure reason in 400/500 response
 bodies. `/relay-status` returns JSON diagnostics for the current job (`file`,
 `state`, `connected`, elfldr HTTP `status`, drained `bytes`, `detail`) and
 returns 200 with state `idle` before any job. The bundled `kstuff.elf` is the upstream
-ElKerninoStuff `v0.1.6` release from the canonical `Fenix46/kstuff-ng-14.xx`
-repository (tag `v0.1.6`, main HEAD
-`c74cbcc419adb19404d1bb5d6e54e810d4637d75`). It supports FPKG profiles
+ElKerninoStuff `v0.1.7` release from the canonical `Fenix46/kstuff-ng-14.xx`
+repository (tag `v0.1.7`, main HEAD
+`f95aaa9f18df08e31e37b465a405435b8f53e3d8`). It supports FPKG profiles
 for 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42, using alias-L2/DMA
 bootstrap support for 14.00/14.10 instead of the retired WRITE_MEMORY/MP4
 far-write path, and includes 14.40/14.42 kernel offset tables, FPKG/MSGBUF
 profiles and ShellCore tables; the legacy pre-14.00 bootstrap and the
-`FPKG_FW_14_PLUS` switch were removed in v0.1.3. v0.1.5 fixed rest-mode wake
+`FPKG_FW_14_PLUS` switch were removed in v0.1.3. v0.1.7 fixes PS4 DLC/add-on
+RIF handling (ShellCore signature scan and RifMgr result-mapping path, verified
+on 14.23 with Cuphead + DLC), hardens boot and stability (boot sleeps removed,
+mprotect walk, BearSSL stack protector, klogk gating, A53 patch after S3 wake,
+rest-mode resume fixes and PPFS cleanup), and fixes kernel/FPKG/FSELF handling
+(ASLR disable on 14.00–14.42, FPKG key generation and 14.20 profile sync,
+GSBASE/indirect syscall/P3, TSS IST/CPU affinity and NPDRM debug-RIF ioctl
+emulation). CI workflows also run on the `dev` branch. v0.1.5 fixed rest-mode wake
 kernel panics with an open FPKG game (14.42 and all 14.x) and legacy PS4 FPKG
 repeated-mount `0x80020060` failures; v0.1.6 adds faster alias-L2 FPKG
 installation (DMA reply-header and coredump-idle polling), the 14.00/14.20
@@ -56,9 +63,9 @@ target while 14.20/14.22/14.40/14.42 profiles are supported. ShadowMountPlus
 test payload is built from `ps5-payload-sdk` `samples/hello_world` (GPL-3.0)
 and sends a `Hello, world!` system notification. Needs a real-console run.
 
-### kstuff v0.1.6 ElKerninoStuff
+### kstuff v0.1.7 ElKerninoStuff
 
-ElKerninoStuff `v0.1.6` (canonical upstream `Fenix46/kstuff-ng-14.xx`, formerly
+ElKerninoStuff `v0.1.7` (canonical upstream `Fenix46/kstuff-ng-14.xx`, formerly
 `kstuff-ng-14.23`) supports FPKG profiles for
 14.00, 14.10, 14.20, 14.22, 14.23, 14.40 and 14.42. Its PS5 14.00/14.10
 alias-L2 FPKG support uses the DMA/alias-L2 bootstrap instead of the retired
@@ -67,9 +74,18 @@ verified), and it includes 14.40/14.42 kernel offset tables, FPKG/MSGBUF
 profiles and ShellCore tables (14.42 reuses the 14.40 A53/ShellCore layout).
 The legacy pre-14.00 FPKG/A53 bootstrap, WRITE_MEMORY/far-write backends,
 old worker blobs and the `FPKG_FW_14_PLUS` switch were removed in v0.1.3.
-This image uses the upstream `v0.1.6` release asset directly at tag `v0.1.6`
-(tag matches main HEAD `c74cbcc419adb19404d1bb5d6e54e810d4637d75`), replacing
+This image uses the upstream `v0.1.7` release asset directly at tag `v0.1.7`
+(tag matches main HEAD `f95aaa9f18df08e31e37b465a405435b8f53e3d8`), replacing
 the earlier custom fork build.
+
+`v0.1.7` fixes PS4 DLC/add-on RIF handling (ShellCore signature scan and RifMgr
+result-mapping path, verified on 14.23 with Cuphead + DLC), hardens boot and
+stability (boot sleeps removed, mprotect walk, BearSSL stack protector, klogk
+gating, A53 patch after S3 wake, rest-mode resume fixes and PPFS cleanup), and
+fixes kernel/FPKG/FSELF handling (ASLR disable on 14.00–14.42, FPKG key
+generation and 14.20 profile sync, GSBASE/indirect syscall/P3, TSS IST/CPU
+affinity and NPDRM debug-RIF ioctl emulation). CI workflows also run on the
+`dev` branch.
 
 `v0.1.5` fixed rest-mode wake kernel panics with an open FPKG game on 14.42
 (upstream #28) and generalized the fix to all 14.x (#29; 14.20 reuses the 14.22
@@ -154,7 +170,7 @@ with no upstream; pointing the PS5 at 127.0.0.1 would also break the board's
 User's Guide redirect. On ElNino (14.00, 14.10, 14.20, 14.22, 14.23, 14.40 or
 14.42), the console redirects to `/elnino/` and the chain runs automatically.
 After "Jailbreak complete", the staged overlay sender waits 15 seconds for
-`elfldr` and the console to settle, then requests `kstuff.elf` (ElKerninoStuff 0.1.6)
+`elfldr` and the console to settle, then requests `kstuff.elf` (ElKerninoStuff 0.1.7)
 from the board via `/send-payloads?file=kstuff.elf`. It polls `/relay-status`
 until the kstuff relay reports `done` or `error` (elfldr download/spawn
 complete), waits 10 seconds, then queues `shadowmountplus.elf` and polls its
@@ -220,15 +236,15 @@ published full release automatically builds and publishes this variant too as
 non-full variant to a new release is refused; `variant=noshadowmount` with
 `publish=false` is only for a variant-only artifact build. The normal release
 includes ShadowMountPlus plus the variant assets automatically. The bundled
-`kstuff.elf` is the upstream ElKerninoStuff `v0.1.6` release from the canonical
+`kstuff.elf` is the upstream ElKerninoStuff `v0.1.7` release from the canonical
 [`Fenix46/kstuff-ng-14.xx`](https://github.com/Fenix46/kstuff-ng-14.xx)
-repository tag `v0.1.6` (matching main HEAD
-`c74cbcc419adb19404d1bb5d6e54e810d4637d75`). The release asset is fetched
-directly with its `.sha256` sidecar (2,101,912 bytes, SHA-256
-`d9fed3a5a854c1b8a4dc24e5ad69e7fe4b33e60bda374d710b49d60f53dc74b9`;
+repository tag `v0.1.7` (matching main HEAD
+`f95aaa9f18df08e31e37b465a405435b8f53e3d8`). The release asset is fetched
+directly with its `.sha256` sidecar (2,093,736 bytes, SHA-256
+`f5d7b79fa77aea4f26bdd1396c2c3013f3316b9737ade499bba3ec4a121429da`;
 upstream also publishes `repo.json` and an icon). It primarily targets 14.23
 no-TF and supports FPKG profiles for 14.00, 14.10, 14.20, 14.22, 14.23, 14.40
-and 14.42 (see the kstuff v0.1.6 ElKerninoStuff section above). nanoDNS is not bundled or
+and 14.42 (see the kstuff v0.1.7 ElKerninoStuff section above). nanoDNS is not bundled or
 served in future builds (see the rationale above). `tools/prepare.py` stages
 only
 the runtime ElNino subset into `site/elnino/`: it strips the logo line from
@@ -262,9 +278,12 @@ The scheduled (daily at 06:17 UTC) and manually dispatchable
 ShadowMountPlus, refreshes the pins, validates with `bash tools/check.sh`,
 opens/merges an update PR, and dispatches the publish workflow after an
 auto-merge (or leaves the PR open for a human merge). No PAT is needed: it uses
-only the built-in `GITHUB_TOKEN`. Pushes to `main` that touch the firmware build
-both variants and publish the computed release tag if it does not already
-exist; an existing tag is a notice/no-op and pull requests never publish.
+only the built-in `GITHUB_TOKEN`. Pushes to `main` that touch the firmware use
+exactly the kstuff and ShadowMountPlus tags committed in
+`payloads/payloads.lock.json` (never resolving newest), fail if the downloaded
+payload metadata or computed release tag drifts from that lock, build both
+variants, and publish the computed release tag if it does not already exist;
+an existing tag is a notice/no-op and pull requests never publish.
 
 When upstream ElNino marks a new PS5 firmware supported, bump the `elnino`
 submodule, update the supported firmware statements here and in the two
@@ -279,7 +298,7 @@ root [README.md](../../README.md) and
 [firmware/esp32s3/README.md](README.md). ElNino 14.x payload delivery is
 automatic and experimental: the staged overlay waits 15 seconds after success
 for `elfldr` and the console to settle, fetches `/send-payloads?file=kstuff.elf`
-(ElKerninoStuff 0.1.6), polls `/relay-status` until that relay reports `done` or
+(ElKerninoStuff 0.1.7), polls `/relay-status` until that relay reports `done` or
 `error`, pauses 10 seconds, then fetches
 `/send-payloads?file=shadowmountplus.elf` and polls its status too.
 `hello_world.elf` stays bundled for manual diagnostic use only. The staged build

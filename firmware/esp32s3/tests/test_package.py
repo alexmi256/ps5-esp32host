@@ -33,8 +33,8 @@ class PackageTests(unittest.TestCase):
             {
                 "file": "kstuff.elf",
                 "label": "kstuff-ng",
-                "tag": "v0.1.6",
-                "size": 2101912,
+                "tag": "v0.1.7",
+                "size": 2093736,
                 "sha256": "1" * 64,
             },
             {
@@ -48,7 +48,7 @@ class PackageTests(unittest.TestCase):
         self.lock_data = {
             "payloads": self.lock_entries,
             "static_bytes": 2555072,
-            "payload_bytes": 2101912 + 3667760,
+            "payload_bytes": 2093736 + 3667760,
             "elnino_commit": "e" * 40,
             "release_tag": "fixture-release",
         }
@@ -109,7 +109,7 @@ class PackageTests(unittest.TestCase):
         lock = json.loads((dist / "payloads.lock.json").read_text())
         self.assertEqual([entry["file"] for entry in lock["payloads"]],
                          ["kstuff.elf"])
-        self.assertEqual(lock["payload_bytes"], 2101912)
+        self.assertEqual(lock["payload_bytes"], 2093736)
         self.assertEqual(lock["static_bytes"], 2555072)
         self.assertEqual(lock["elnino_commit"], "e" * 40)
         self.assertEqual(lock["release_tag"], "fixture-release")
@@ -125,7 +125,7 @@ class PackageTests(unittest.TestCase):
 
     def test_noshadowmount_accepts_already_filtered_source_lock(self):
         self.lock_data["payloads"] = [self.lock_entries[0]]
-        self.lock_data["payload_bytes"] = 2101912
+        self.lock_data["payload_bytes"] = 2093736
         self._write(self.repo / "payloads" / "payloads.lock.json",
                     json.dumps(self.lock_data) + "\n")
         output, _ = self._package("noshadowmount")
@@ -133,7 +133,7 @@ class PackageTests(unittest.TestCase):
             (self.project / "dist" / "payloads.lock.json").read_text())
         self.assertEqual([entry["file"] for entry in lock["payloads"]],
                          ["kstuff.elf"])
-        self.assertEqual(lock["payload_bytes"], 2101912)
+        self.assertEqual(lock["payload_bytes"], 2093736)
         self.assertIn("Variant: noshadowmount", output)
 
     def test_cli_accepts_variant_and_build_directory(self):

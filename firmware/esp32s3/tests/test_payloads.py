@@ -177,22 +177,22 @@ class PayloadsTests(unittest.TestCase):
         self.assertNotIn("nanodns", json.dumps(lock).lower())
         kstuff = entries["kstuff.elf"]
         self.assertEqual(kstuff["repo"], "Fenix46/kstuff-ng-14.xx")
-        self.assertEqual(kstuff["tag"], "v0.1.6")
+        self.assertEqual(kstuff["tag"], "v0.1.7")
         self.assertEqual(kstuff["asset"], "kstuff.elf")
-        self.assertEqual(kstuff["size"], 2101912)
+        self.assertEqual(kstuff["size"], 2093736)
         self.assertEqual(
             kstuff["sha256"],
-            "d9fed3a5a854c1b8a4dc24e5ad69e7fe4b33e60bda374d710b49d60f53dc74b9",
+            "f5d7b79fa77aea4f26bdd1396c2c3013f3316b9737ade499bba3ec4a121429da",
         )
         self.assertTrue(kstuff["upstream_sha256"])
         self.assertEqual(
             kstuff["release_url"],
-            "https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.6",
+            "https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.7",
         )
         self.assertEqual(entries["shadowmountplus.elf"]["tag"], "1.7beta14a")
         self.assertEqual(entries["shadowmountplus.elf"]["asset"],
                          "ShadowMountPlus_1.7beta14a.zip")
-        self.assertEqual(lock["payload_bytes"], 5769672)
+        self.assertEqual(lock["payload_bytes"], 5761496)
         self.assertEqual(
             lock["payload_bytes"],
             sum(entry["size"] for entry in lock["payloads"]),
@@ -204,12 +204,12 @@ class PayloadsTests(unittest.TestCase):
         )
         self.assertEqual(
             lock["release_tag"],
-            "esp32-n16r8-kstuff-ng-v0.1.6-shadowmountplus-1.7beta14a-elnino-c8f63be",
+            "esp32-n16r8-kstuff-ng-v0.1.7-shadowmountplus-1.7beta14a-elnino-c8f63be",
         )
 
     def test_summarize_tag_and_sources_include_elnino_short_sha(self):
         entries = [
-            {"label": "kstuff-ng", "tag": "v0.1.6", "size": 2101912},
+            {"label": "kstuff-ng", "tag": "v0.1.7", "size": 2093736},
             {"label": "ShadowMountPlus", "tag": "1.7beta14a", "size": 3667760},
         ]
         budget = 13565952
@@ -219,12 +219,12 @@ class PayloadsTests(unittest.TestCase):
         short = self.elnino_commit[:7]
         self.assertEqual(
             tag,
-            "esp32-n16r8-kstuff-ng-v0.1.6-shadowmountplus-1.7beta14a"
+            "esp32-n16r8-kstuff-ng-v0.1.7-shadowmountplus-1.7beta14a"
             f"-elnino-{short}",
         )
         self.assertEqual(
             sources,
-            "kstuff-ng v0.1.6 + ShadowMountPlus 1.7beta14a"
+            "kstuff-ng v0.1.7 + ShadowMountPlus 1.7beta14a"
             f" + ElNino {short}",
         )
         self.assertEqual(total, sum(entry["size"] for entry in entries))
@@ -238,7 +238,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertIn(f"{used:,} / {limit:,}", text)
 
     def test_summarize_rejects_combined_budget_overrun(self):
-        entries = [{"label": "kstuff-ng", "tag": "v0.1.6", "size": 1000}]
+        entries = [{"label": "kstuff-ng", "tag": "v0.1.7", "size": 1000}]
         with self.assertRaisesRegex(SystemExit, "budget"):
             payloads.summarize(entries, 1000, 0, self.elnino_commit)
 
@@ -628,7 +628,7 @@ class PayloadsTests(unittest.TestCase):
                 mock.patch.object(payloads, "fetch", side_effect=fake_fetch), \
                 contextlib.redirect_stdout(stdout):
             code = payloads.main([
-                "--kstuff", "v0.1.6",
+                "--kstuff", "v0.1.7",
                 "--shadowmountplus", "1.7beta14a",
                 "--payload-dir", str(payload_dir),
                 "--summary", str(summary),
@@ -638,7 +638,7 @@ class PayloadsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         lock = json.loads(summary.read_text())
         expected_tag = (
-            "esp32-n16r8-kstuff-ng-v0.1.6-shadowmountplus-1.7beta14a"
+            "esp32-n16r8-kstuff-ng-v0.1.7-shadowmountplus-1.7beta14a"
             f"-elnino-{self.elnino_commit[:7]}"
         )
         self.assertEqual(lock["elnino_commit"], self.elnino_commit)

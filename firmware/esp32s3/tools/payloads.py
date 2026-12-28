@@ -65,7 +65,7 @@ class Spec:
 SPECS: tuple[Spec, ...] = (
     # Upstream ElKerninoStuff (formerly kstuff-ng) release, primary target
     # 14.23 no-TF. Fetch the release asset plus its .sha256 sidecar directly.
-    # v0.1.6 is published by the canonical Fenix46/kstuff-ng-14.xx repo.
+    # v0.1.7 is published by the canonical Fenix46/kstuff-ng-14.xx repo.
     Spec("kstuff.elf", "Fenix46/kstuff-ng-14.xx", "kstuff.elf", "kstuff-ng"),
     Spec("shadowmountplus.elf", "drakmor/ShadowMountPlus",
          "ShadowMountPlus_{tag}.zip", "ShadowMountPlus",
