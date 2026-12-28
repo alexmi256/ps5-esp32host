@@ -28,7 +28,7 @@ def container_job_steps(workflow):
         jobs.group("body"),
     ):
         body = job.group("body")
-        if not re.search(r"(?m)^    container:\s*\S", body):
+        if not re.search(r"(?m)^    container:", body):
             continue
         for step in re.split(r"(?m)^      - ", body)[1:]:
             yield job.group("name"), step
@@ -155,6 +155,11 @@ class BuildFirmwareWorkflowTests(unittest.TestCase):
             r"\bmapfile\b",
             r"\breadarray\b",
             r"\bshopt\b",
+            r"(?m)^\s*[A-Za-z_][A-Za-z0-9_]*\+?=\([^)]*\)",
+            r"(?m)(?:^|\s)\(\([^)\n]*\)\)",
+            r"(?m)^\s*function\s+[A-Za-z_]\w*",
+            r"[<>]\(",
+            r"\$'",
         )
         checked = 0
         for path in workflows:
@@ -170,6 +175,30 @@ class BuildFirmwareWorkflowTests(unittest.TestCase):
                 with self.subTest(workflow=path.name, job=job, step=label):
                     self.assertRegex(step, r"(?m)^        shell:\s*bash\s*$")
         self.assertTrue(checked)
+
+    def test_container_job_steps_handles_scalar_and_mapping_containers(self):
+        workflow = """jobs:
+  scalar:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - name: Scalar step
+        run: echo scalar
+  mapping:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:3.20
+    steps:
+      - name: Mapping step
+        run: echo mapping
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Host step
+        run: echo host
+"""
+        jobs = {job for job, _ in container_job_steps(workflow)}
+        self.assertEqual(jobs, {"scalar", "mapping"})
 
     def test_workflow_yaml_parses_when_pyyaml_available(self):
         try:
