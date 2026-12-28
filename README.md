@@ -322,6 +322,11 @@ release whose tag names the payload set and ElNino short commit, for example:
 
 `esp32-n16r8-kstuff-ng-v0.1.6-shadowmountplus-1.7beta14a-elnino-c8f63be`
 
+From a checkout you can dispatch the same workflow with `just release`
+(requires GitHub CLI `gh`, authenticated or with `GITHUB_TOKEN`/`GH_TOKEN`).
+It prints the run URL and waits for completion unless `--no-wait` is passed;
+local ESP-IDF is not required.
+
 ### SPIFFS budget
 
 Both upstream payloads plus the committed exploit files, `hello_world.elf`,
@@ -333,6 +338,73 @@ fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
   site/exploit/ElNino), 87.7 % of the 70 % budget, with ~1.12 MiB headroom.
 - `noshadowmount` variant: **4,656,961 bytes** (~4.44 MiB, 49.0 % of the same
   budget).
+
+## Developer tasks with just
+
+The root [`justfile`](justfile) provides common commands with
+[`just`](https://github.com/casey/just). `just` is optional: `bash tools/check.sh`
+and CI remain standalone and do not require it. Install it with your package
+manager or `cargo install just` (the dev/agent host has `just 1.58.0` at
+`~/.cargo/bin/just`). Run `just` or `just --list` from the repository root.
+
+| Recipe | What it does |
+| --- | --- |
+| `just` / `just default` | List recipes. |
+| `just check` | Run `bash tools/check.sh` (C tests, Python syntax and unit tests). |
+| `just check-updates` | Report newer upstream ElNino/ElKerninoStuff/ShadowMountPlus updates as three `<Package>: True/False` lines. |
+| `just payloads [args]` | Refresh bundled payload ELFs and `payloads/payloads.lock.json` via `payloads.py`; optional tag flags are passed through. |
+| `just update` | Advance the `elnino` submodule to upstream `main` and refresh payload pins in the working tree (no commit/push). |
+| `just build [variant]` | Run `check`, refresh payloads, `prepare.py`, ESP-IDF target/build, `package.py` and `verify_package.py` for `full` (default) or `noshadowmount`. |
+| `just release [kstuff] [shadowmountplus] [force] [--no-wait]` | Dispatch **Build ESP32-S3 firmware** with `publish=true` via `gh`/`GITHUB_TOKEN`, print the run URL and wait unless `--no-wait` is given. No local ESP-IDF needed; CI publishes both variants atomically. |
+| `just clean` | Remove local build, staging, dist and generated lock artifacts. |
+| `just flash [port] [baud]` | Flash `firmware/esp32s3/dist` using its bundled `flash.py` (defaults `/dev/ttyACM0`, `460800`). |
+
+`just build` requires the ESP-IDF v5.4.2 environment: either `idf.py` on `PATH`
+or `IDF_PATH` pointing at an ESP-IDF checkout with `export.sh`. It fails with a
+clear error when the toolchain is unavailable rather than skipping the build.
+Both `check-updates` and `payloads`/`update` use `GITHUB_TOKEN` or `GH_TOKEN`
+when set, fall back to `gh auth token` if `gh` is available, and otherwise use
+the unauthenticated public GitHub API.
+
+### Checking for upstream updates
+
+`just check-updates` prints exactly three lines on stdout (diagnostics go to
+stderr; API, network or lock errors exit nonzero instead of reporting `False`):
+
+```text
+ElNino: False
+ElKerninoStuff: True
+ShadowMountPlus: False
+```
+
+- **ElNino** compares `elnino_commit` in `payloads/payloads.lock.json` (falling
+  back to the `elnino` submodule gitlink) with the latest `BreadJS/elnino`
+  `main` commit. `True` means the hashes differ.
+- **ElKerninoStuff** compares the locked `kstuff.elf` tag with the newest usable
+  stable release of `Fenix46/kstuff-ng-14.xx`, using the same SPECS, asset
+  checks and release policy as `payloads.py`.
+- **ShadowMountPlus** compares the locked `shadowmountplus.elf` tag with the
+  newest usable release of `drakmor/ShadowMountPlus`, including
+  prerelease/beta releases and ordered by publish time (not tag or
+  stable-first sorting), skipping drafts and asset-less releases.
+
+This is the expected result on current `main`: ElNino `c8f63be`,
+ShadowMountPlus `1.7beta14a` and kstuff `v0.1.6` are packaged, and kstuff
+`v0.1.7` is now available upstream. To refresh the pins after reviewing the
+report, run:
+
+```bash
+just check-updates
+just update             # advance elnino submodule + payload lock/ELFs in worktree
+bash tools/check.sh
+just build              # optional local full build (use "just build noshadowmount" too)
+git add elnino payloads/payloads.lock.json
+git commit -m "Update upstream pins"
+```
+
+`just update` never commits, pushes or publishes. When all packaged pins match
+the newest allowed upstream releases, `just check-updates` reports `False` for
+all three packages.
 
 ## Updating ElNino (new firmware support)
 
@@ -417,7 +489,9 @@ test, Python syntax checks and Python unit tests). Run
 `python firmware/esp32s3/tools/payloads.py` once to download bundled payloads
 before the first local build. Add `--variant noshadowmount` to `prepare.py`,
 `package.py` and `verify_package.py` for the optional no-ShadowMountPlus image
-(the default `full` variant includes ShadowMountPlus).
+(the default `full` variant includes ShadowMountPlus). With ESP-IDF 5.4.2
+sourced, `just build [full|noshadowmount]` runs the whole local sequence
+(`check`, payloads, stage, build, package, verify).
 
 See the [full flashing guide](firmware/esp32s3/FLASHING.md) and
 [ESP-IDF source-build instructions](firmware/esp32s3/README.md) for staging,
