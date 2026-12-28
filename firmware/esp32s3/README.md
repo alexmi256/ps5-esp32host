@@ -340,7 +340,18 @@ enumerates the payload set
 and includes the ElNino short commit as a suffix (for example
 `esp32-n16r8-kstuff-ng-v0.1.6-shadowmountplus-1.7beta14a-elnino-c8f63be`),
 so the same set is never published twice unless **force** is checked. Pushes to
-`main` that touch the firmware build a workflow artifact but do not publish.
+`main` that touch the firmware also build both variants and publish the full
+release automatically when that computed tag does not exist yet; an existing
+tag is a notice/no-op (push never forces), and pull requests only build and
+verify without publishing.
+
+The scheduled `Check upstream updates` workflow checks ElNino, ElKerninoStuff
+and ShadowMountPlus daily (and on manual dispatch), refreshes the pins, runs
+`bash tools/check.sh`, opens/merges a PR, and explicitly dispatches this
+publish workflow after an auto-merge (or leaves the PR open for a human merge
+when auto-merge fails). Merging a pin-update PR as a human publishes through
+the push-to-`main` path. See "Automated updates and releases" in the root
+[README](../../README.md) for the full flow and manual `just` equivalents.
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse
@@ -386,7 +397,7 @@ When [BreadJS/elnino](https://github.com/BreadJS/elnino) adds support for a new 
 
    Confirm the pruned ElNino staging still stays under 70 % of the `web` SPIFFS partition. If upstream adds or removes runtime files, review `tools/prepare.py`'s ElNino selection (`elnino_sources`), logo strip, `main.js` overlay patch anchors (including the upstream pldmgr autoload URL anchor used to suppress online Payload Manager loading) and `ELNINO_EXCLUDED_JS` exclusions, and inspect `elnino.lock.json`. Package verification (`tools/verify_package.py`) checks that the manifest, lock and staged files agree by hash and enforces the required/excluded ElNino path lists (including the payload-sender overlay).
 
-4. **Publish and flash.** Push a PR first: CI builds, packages and verifies the image and uploads a workflow artifact, but does not publish. After merge, run **Actions → Build ESP32-S3 firmware → Run workflow** with the two payload tag inputs empty to take each project's newest release, including ShadowMountPlus prerelease betas (fill one in only to pin or roll back a payload). The new release tag ends with the new `-elnino-<short-sha>` and the release automatically includes both the full and no-ShadowMountPlus variants. Download the release ZIP and flash it as described in [FLASHING.md](FLASHING.md), or flash the `.bin` at `0x0`.
+4. **Publish and flash.** Push a PR first: CI builds, packages and verifies the image and uploads a workflow artifact, but does not publish. After merge to `main`, the push automatically builds both variants and publishes when the computed release tag (ending in the new `-elnino-<short-sha>`) does not already exist. You can also run **Actions → Build ESP32-S3 firmware → Run workflow** with the two payload tag inputs empty to take each project's newest release, including ShadowMountPlus prerelease betas (fill one in only to pin or roll back a payload). The release automatically includes both the full and no-ShadowMountPlus variants. Download the release ZIP and flash it as described in [FLASHING.md](FLASHING.md), or flash the `.bin` at `0x0`.
 
 ElNino 14.x payload delivery is automatic and experimental: the staged overlay
 sender waits 15 seconds after success for `elfldr` and the console to settle,

@@ -257,13 +257,23 @@ in the working tree. `just` is optional; the standalone `bash tools/check.sh`
 gate does not require it. Full build and payload-pinning/publishing
 instructions are in [README.md](README.md).
 
+The scheduled (daily at 06:17 UTC) and manually dispatchable
+`Check upstream updates` workflow checks ElNino, ElKerninoStuff and
+ShadowMountPlus, refreshes the pins, validates with `bash tools/check.sh`,
+opens/merges an update PR, and dispatches the publish workflow after an
+auto-merge (or leaves the PR open for a human merge). No PAT is needed: it uses
+only the built-in `GITHUB_TOKEN`. Pushes to `main` that touch the firmware build
+both variants and publish the computed release tag if it does not already
+exist; an existing tag is a notice/no-op and pull requests never publish.
+
 When upstream ElNino marks a new PS5 firmware supported, bump the `elnino`
 submodule, update the supported firmware statements here and in the two
 READMEs (only advertise versions upstream marks supported, not WIP entries),
 validate with `bash tools/check.sh` and
-`python3 firmware/esp32s3/tools/prepare.py`, then publish
-via the **Build ESP32-S3 firmware** workflow and flash the new release (the
-release includes both the full and no-ShadowMountPlus variants automatically). The full
+`python3 firmware/esp32s3/tools/prepare.py`, then merge to `main` so the push
+builds and publishes the new release (or dispatch **Build ESP32-S3 firmware**
+manually); the release includes both the full and no-ShadowMountPlus variants
+automatically and existing tags no-op. The full
 step-by-step procedure is under "Updating ElNino (new firmware support)" in the
 root [README.md](../../README.md) and
 [firmware/esp32s3/README.md](README.md). ElNino 14.x payload delivery is

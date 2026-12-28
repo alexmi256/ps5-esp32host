@@ -1,7 +1,9 @@
 name: Build ESP32-S3 firmware
 
-# Pull requests build and verify the image without publishing. Run this from
-# the Actions tab whenever one of the bundled PS5 payloads ships a new release.
+# Pull requests build and verify the image without publishing. Pushes to main
+# also build both variants and publish a release when the computed release tag
+# does not exist yet. Run this from the Actions tab whenever one of the bundled
+# PS5 payloads ships a new release.
 # Leave the tag inputs empty to take each project's newest release; fill one in
 # to pin/roll back a single payload. ShadowMountPlus resolves its newest release
 # including prerelease/beta releases; kstuff resolves the newest stable release
@@ -129,7 +131,7 @@ jobs:
       # built from the same commit and payload pins. Keep the full package in
       # dist-full so the variant can reuse the clean dist path.
       - name: Preserve full package for release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full') || github.event_name == 'push'
         working-directory: firmware/esp32s3
         run: |
           rm -rf dist-full
@@ -137,29 +139,29 @@ jobs:
           rm -rf dist
 
       - name: Stage no-ShadowMountPlus variant
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full') || github.event_name == 'push'
         working-directory: firmware/esp32s3
         run: python tools/prepare.py --variant noshadowmount
 
       - name: Build no-ShadowMountPlus variant
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full') || github.event_name == 'push'
         working-directory: firmware/esp32s3
         run: |
           idf.py reconfigure
           idf.py build
 
       - name: Package no-ShadowMountPlus variant
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full') || github.event_name == 'push'
         working-directory: firmware/esp32s3
         run: python tools/package.py --variant noshadowmount
 
       - name: Verify the no-ShadowMountPlus package
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full') || github.event_name == 'push'
         working-directory: firmware/esp32s3
         run: python tools/verify_package.py --variant noshadowmount
 
       - name: Upload no-ShadowMountPlus workflow artifact
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full') || github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: ps5-host-n16r8-${{ github.sha }}-noshadowmount
@@ -173,13 +175,13 @@ jobs:
           exit 1
 
       - name: Publish release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full'
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.variant == 'full') || github.event_name == 'push'
         working-directory: firmware/esp32s3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BASE_TAG: ${{ steps.payloads.outputs.tag }}
           SOURCES: ${{ steps.payloads.outputs.sources }}
-          FORCE: ${{ inputs.force }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force || 'false' }}
         run: |
           set -eu
           tag="$BASE_TAG"

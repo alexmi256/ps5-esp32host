@@ -1,0 +1,297 @@
+name: Check upstream updates
+
+# Runs daily and on demand. When a bundled payload project has a newer usable
+# update, refresh the pins, validate, open/merge a PR, and explicitly dispatch
+# the firmware publish workflow (GITHUB_TOKEN events do not trigger push
+# workflows). Uses only the built-in GITHUB_TOKEN; no personal access token.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: check-updates
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      UPDATE_BRANCH: automation/upstream-updates
+    steps:
+      - name: Checkout main with submodules
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          submodules: recursive
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git identity
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Check for upstream updates
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cp payloads/payloads.lock.json "$RUNNER_TEMP/lock-before.json"
+          python3 firmware/esp32s3/tools/check_updates.py | tee "$RUNNER_TEMP/check-updates-before.txt"
+          if [ "$(wc -l < "$RUNNER_TEMP/check-updates-before.txt")" -ne 3 ]; then
+            echo "::error::check_updates.py did not report exactly three result lines" >&2
+            exit 1
+          fi
+          if grep -q ': True$' "$RUNNER_TEMP/check-updates-before.txt"; then
+            has_updates=true
+          else
+            has_updates=false
+          fi
+          echo "has_updates=$has_updates" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Upstream update check"
+            echo ""
+            echo '```text'
+            cat "$RUNNER_TEMP/check-updates-before.txt"
+            echo '```'
+            if [ "$has_updates" = "true" ]; then
+              echo "Updates found; refreshing pins."
+            else
+              echo "No upstream updates; nothing to do."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$has_updates" = "false" ]; then
+            echo "::notice::No upstream updates; skipping pin refresh, PR and publish."
+          fi
+
+      - name: Refresh upstream pins
+        if: steps.check.outputs.has_updates == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git -C elnino fetch origin main
+          git -C elnino checkout --detach origin/main
+          python3 firmware/esp32s3/tools/payloads.py
+
+      - name: Verify updated pins and run local checks
+        if: steps.check.outputs.has_updates == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 firmware/esp32s3/tools/check_updates.py | tee "$RUNNER_TEMP/check-updates-after.txt"
+          if [ "$(wc -l < "$RUNNER_TEMP/check-updates-after.txt")" -ne 3 ] \
+              || grep -q ': True$' "$RUNNER_TEMP/check-updates-after.txt"; then
+            echo "::error::Upstream updates are still reported after refreshing pins" >&2
+            exit 1
+          fi
+          bash tools/check.sh
+
+      - name: Commit refreshed pins
+        if: steps.check.outputs.has_updates == 'true'
+        run: |
+          set -euo pipefail
+          branch="$UPDATE_BRANCH"
+          git checkout -B "$branch"
+          git add -u
+          if git diff --cached --quiet; then
+            echo "::error::No tracked pin changes to commit despite reported updates" >&2
+            exit 1
+          fi
+          git commit -m "Update upstream pins (automated)" \
+            -m "Refreshed ElNino submodule and payloads/payloads.lock.json from upstream."
+
+      - name: Push automation branch
+        if: steps.check.outputs.has_updates == 'true'
+        run: |
+          set -euo pipefail
+          branch="$UPDATE_BRANCH"
+          remote_sha="$(git ls-remote --heads origin "$branch" | awk '{print $1}')"
+          if [ -n "$remote_sha" ]; then
+            git push --force-with-lease="refs/heads/$branch:$remote_sha" \
+              origin "HEAD:refs/heads/$branch"
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+
+      - name: Open or update pull request
+        id: pr
+        if: steps.check.outputs.has_updates == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          branch="$UPDATE_BRANCH"
+          python3 - \
+            "$RUNNER_TEMP/lock-before.json" \
+            payloads/payloads.lock.json \
+            "$RUNNER_TEMP/check-updates-before.txt" \
+            "$RUNNER_TEMP/check-updates-after.txt" \
+            "$RUNNER_TEMP/pr-title.txt" \
+            "$RUNNER_TEMP/pr-body.md" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          (before_path, after_path, check_before_path, check_after_path,
+           title_path, body_path) = map(Path, sys.argv[1:7])
+
+          def load(path):
+              return json.loads(path.read_text(encoding="utf-8"))
+
+          def payload_tags(lock):
+              return {
+                  entry["file"]: entry["tag"]
+                  for entry in lock.get("payloads", [])
+                  if isinstance(entry, dict) and "file" in entry and "tag" in entry
+              }
+
+          def short(commit):
+              return commit[:7] if isinstance(commit, str) and commit else "unknown"
+
+          before = load(before_path)
+          after = load(after_path)
+          before_tags = payload_tags(before)
+          after_tags = payload_tags(after)
+          rows = [
+              ("ElNino", short(before.get("elnino_commit")), short(after.get("elnino_commit"))),
+              ("ElKerninoStuff", before_tags.get("kstuff.elf", "unknown"),
+               after_tags.get("kstuff.elf", "unknown")),
+              ("ShadowMountPlus", before_tags.get("shadowmountplus.elf", "unknown"),
+               after_tags.get("shadowmountplus.elf", "unknown")),
+          ]
+          release_tag = after.get("release_tag") or "unknown"
+          title_path.write_text(
+              f"Automated upstream pin update: {release_tag}\n", encoding="utf-8"
+          )
+          lines = [
+              "Automated upstream pin refresh from the scheduled update workflow.",
+              "",
+              "### Before / after",
+              "",
+              "| Package | Before | After |",
+              "| --- | --- | --- |",
+          ]
+          for name, old, new in rows:
+              lines.append(f"| {name} | `{old}` | `{new}` |")
+          lines.extend([
+              "",
+              f"Release tag: `{release_tag}`",
+              "",
+              "### Update check",
+              "",
+              "Before:",
+              "",
+              "```text",
+              check_before_path.read_text(encoding="utf-8").rstrip(),
+              "```",
+              "",
+              "After refreshing pins:",
+              "",
+              "```text",
+              check_after_path.read_text(encoding="utf-8").rstrip(),
+              "```",
+              "",
+              "Validation: `bash tools/check.sh` passed in the update workflow.",
+              "",
+              "Notes:",
+              "- README/docs may lag automated pin bumps; `payloads/payloads.lock.json` and the release notes are authoritative.",
+              "- Merging this PR publishes the new release when its tag is not already published.",
+          ])
+          body_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+          title="$(cat "$RUNNER_TEMP/pr-title.txt")"
+          pr_number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" \
+            --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$pr_number" ]; then
+            gh pr edit "$pr_number" --repo "$GITHUB_REPOSITORY" \
+              --title "$title" --body-file "$RUNNER_TEMP/pr-body.md"
+            pr_url="$(gh pr view "$pr_number" --repo "$GITHUB_REPOSITORY" \
+              --json url --jq .url)"
+            echo "Updated PR $pr_url"
+          else
+            pr_url="$(gh pr create --repo "$GITHUB_REPOSITORY" \
+              --base main --head "$branch" --title "$title" \
+              --body-file "$RUNNER_TEMP/pr-body.md")"
+            pr_number="$(gh pr view "$pr_url" --repo "$GITHUB_REPOSITORY" \
+              --json number --jq .number)"
+            echo "Created PR $pr_url"
+          fi
+          echo "number=$pr_number" >> "$GITHUB_OUTPUT"
+          echo "url=$pr_url" >> "$GITHUB_OUTPUT"
+
+      - name: Merge pull request
+        id: merge
+        if: steps.check.outputs.has_updates == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          pr_number="${{ steps.pr.outputs.number }}"
+          pr_url="${{ steps.pr.outputs.url }}"
+          if ! gh pr merge "$pr_number" --repo "$GITHUB_REPOSITORY" \
+              --squash --delete-branch; then
+            echo "::error::Could not auto-merge $pr_url; leaving the PR open for manual merge/close. Publish was not dispatched." >&2
+            exit 1
+          fi
+          git checkout main
+          echo "Merged PR $pr_url"
+
+      - name: Dispatch firmware publish workflow
+        if: steps.check.outputs.has_updates == 'true' && steps.merge.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          read_lock_tag() {
+            git show origin/main:payloads/payloads.lock.json | python3 -c '
+          import json
+          import sys
+          lock = json.load(sys.stdin)
+          print(next(entry["tag"] for entry in lock["payloads"] if entry["file"] == sys.argv[1]))
+          ' "$1"
+          }
+          kstuff_tag="$(read_lock_tag kstuff.elf)"
+          shadowmountplus_tag="$(read_lock_tag shadowmountplus.elf)"
+          if [ -z "$kstuff_tag" ] || [ -z "$shadowmountplus_tag" ]; then
+            echo "::error::Could not read payload tags from merged payloads.lock.json" >&2
+            exit 1
+          fi
+          previous="$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow "Build ESP32-S3 firmware" --event workflow_dispatch \
+            --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)"
+          inputs=(-f publish=true)
+          inputs+=(-f force=false)
+          inputs+=(-f "kstuff=$kstuff_tag")
+          inputs+=(-f "shadowmountplus=$shadowmountplus_tag")
+          gh workflow run "Build ESP32-S3 firmware" \
+            --repo "$GITHUB_REPOSITORY" --ref main "${inputs[@]}"
+          run_id=""
+          for attempt in $(seq 1 30); do
+            run_id="$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow "Build ESP32-S3 firmware" --event workflow_dispatch \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "$run_id" ] && [ "$run_id" != "$previous" ]; then
+              break
+            fi
+            run_id=""
+            sleep 2
+          done
+          if [ -z "$run_id" ]; then
+            echo "::warning::Dispatched publish workflow but could not determine the new run ID; check the Actions tab."
+          else
+            url="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" \
+              --json url --jq .url)"
+            echo "Dispatched publish workflow run: $url"
+            echo "Publish workflow run: $url" >> "$GITHUB_STEP_SUMMARY"
+          fi
