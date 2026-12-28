@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -301,6 +302,56 @@ class WorkflowTests(unittest.TestCase):
     def test_variant_publish_guard_still_present(self):
         self.assertIn("Refuse publishing non-full variant", self.workflow)
         self.assertIn("inputs.variant != 'full'", self.workflow)
+
+    def test_push_to_main_runs_dual_variant_publish_path(self):
+        publish_condition = (
+            "(github.event_name == 'workflow_dispatch' && "
+            "inputs.publish == true && inputs.variant == 'full') || "
+            "github.event_name == 'push'"
+        )
+        self.assertEqual(self.workflow.count(f"if: {publish_condition}"), 7)
+        self.assertNotIn("pull_request", publish_condition)
+        for name in (
+            "Preserve full package for release",
+            "Stage no-ShadowMountPlus variant",
+            "Build no-ShadowMountPlus variant",
+            "Package no-ShadowMountPlus variant",
+            "Verify the no-ShadowMountPlus package",
+            "Upload no-ShadowMountPlus workflow artifact",
+            "Publish release",
+        ):
+            with self.subTest(step=name):
+                match = re.search(
+                    rf"(?ms)^      - name: {re.escape(name)}\n"
+                    rf"(?P<body>.*?)(?=^      - |\Z)",
+                    self.workflow,
+                )
+                self.assertIsNotNone(match)
+                self.assertIn(f"if: {publish_condition}", match.group(0))
+
+    def test_push_publish_never_forces_and_skips_existing_tag(self):
+        self.assertIn(
+            "FORCE: ${{ github.event_name == 'workflow_dispatch' && "
+            "inputs.force || 'false' }}",
+            self.workflow,
+        )
+        self.assertIn("is already released; nothing to do", self.workflow)
+        self.assertIn('if [ "$FORCE" != "true" ]; then', self.workflow)
+        self.assertIn("branches: [main]", self.workflow)
+        # The non-full variant refusal remains workflow_dispatch-only.
+        match = re.search(
+            r"(?ms)^      - name: Refuse publishing non-full variant\n"
+            r"(?P<body>.*?)(?=^      - |\Z)",
+            self.workflow,
+        )
+        self.assertIsNotNone(match)
+        self.assertNotIn("push", match.group(0))
+
+    def test_non_publish_dispatches_still_skip_variant_and_release(self):
+        # publish=false and pull_request runs must not hit the release path.
+        self.assertIn("inputs.publish == true", self.workflow)
+        self.assertNotIn("github.event_name == 'pull_request' &&", self.workflow)
+        self.assertIn("VARIANT: ${{ inputs.variant || 'full' }}", self.workflow)
 
 
 if __name__ == "__main__":

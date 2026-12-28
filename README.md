@@ -327,6 +327,15 @@ From a checkout you can dispatch the same workflow with `just release`
 It prints the run URL and waits for completion unless `--no-wait` is passed;
 local ESP-IDF is not required.
 
+Pushes to `main` also run **Build ESP32-S3 firmware** automatically. A push
+builds both the full and no-ShadowMountPlus variants, then publishes the
+computed release tag only if that tag does not already exist; an existing tag
+is a notice/no-op (push never forces or overwrites a release). Pull requests
+and manual dispatches with `publish=false` never publish, and
+`variant=noshadowmount` still cannot publish. This means merging an automated
+pin-update PR (or updating pins manually on `main`) releases the new firmware
+without a separate manual dispatch.
+
 ### SPIFFS budget
 
 Both upstream payloads plus the committed exploit files, `hello_world.elf`,
@@ -338,6 +347,51 @@ fit the 12.94 MiB read-only SPIFFS partition. Staging refuses to build past
   site/exploit/ElNino), 87.7 % of the 70 % budget, with ~1.12 MiB headroom.
 - `noshadowmount` variant: **4,656,961 bytes** (~4.44 MiB, 49.0 % of the same
   budget).
+
+## Automated updates and releases
+
+[`check-updates.yml`](.github/workflows/check-updates.yml) runs daily at
+**06:17 UTC** and can be started manually from **Actions → Check upstream
+updates → Run workflow** (or with
+`gh workflow run check-updates.yml --ref main`). It uses the repository's
+`GITHUB_TOKEN` with `contents: write`, `pull-requests: write` and
+`actions: write`; no PAT or extra secrets are required. The repository's
+Actions settings must allow GitHub Actions to create and approve pull requests
+for the built-in token to open and merge the update PR.
+
+1. Checkout `main` with the `elnino` submodule and run
+   `python3 firmware/esp32s3/tools/check_updates.py` with `GITHUB_TOKEN`.
+2. If ElNino, ElKerninoStuff and ShadowMountPlus all report `False`, write a
+   notice and step summary and exit without creating a branch, PR or build.
+3. If any package reports `True`, advance `elnino` to upstream `main`, run
+   `firmware/esp32s3/tools/payloads.py` to pin the newest usable releases in
+   `payloads/payloads.lock.json`, re-run `check_updates.py` and assert all
+   three are now `False`, then run `bash tools/check.sh`.
+4. Commit the tracked pin changes (`payloads/payloads.lock.json` and the
+   `elnino` gitlink) to the reusable `automation/upstream-updates` branch, push
+   it, and open or update a PR to `main` with the before/after versions and the
+   expected release tag.
+5. Attempt to squash-merge the PR with `GITHUB_TOKEN`. If merge fails (branch
+   protection, conflict, and so on), the PR stays open, the job fails and no
+   publish build is dispatched; merging that PR manually as a human triggers
+   the release-on-push path instead.
+6. After a successful auto-merge, explicitly dispatch **Build ESP32-S3
+   firmware** on `main` with `publish=true` and the merged lock tags pinned,
+   because PRs/commits created with `GITHUB_TOKEN` do not trigger `pull_request`
+   or `push` workflows. The dispatched run builds both variants and publishes
+   once for the computed tag.
+
+The updater is idempotent: a day with no upstream updates does nothing, and a
+build whose release tag already exists no-ops at the publish step without
+creating a duplicate release. README/version tables may lag automated pin
+bumps; `payloads/payloads.lock.json` and the GitHub release notes are
+authoritative.
+
+Manual local equivalents remain available through `just`:
+`just check-updates` reports availability, `just update` advances the `elnino`
+working tree and refreshes the payload lock/ELFs without committing,
+`just check` runs `bash tools/check.sh`, and `just release` dispatches the
+manual publish workflow.
 
 ## Developer tasks with just
 
@@ -453,11 +507,14 @@ PS5 firmware (for example 14.30):
    layout changes intentionally.
 
 4. **Push a PR, publish, and flash.** The PR CI builds and verifies the image
-   without publishing. After merge, run **Actions → Build ESP32-S3 firmware →
-   Run workflow** (leave tag fields empty for newest releases or fill one to
-   pin/roll back). The release automatically contains both the full image and
-   the no-ShadowMountPlus variant. Download the ZIP or `.bin` and flash as
-   described in [FLASHING.md](firmware/esp32s3/FLASHING.md).
+   without publishing. After merge to `main`, the push automatically builds and
+   publishes a release when the computed tag does not exist yet. The release
+   automatically contains both the full image and the no-ShadowMountPlus
+   variant. You can also dispatch **Actions → Build ESP32-S3 firmware → Run
+   workflow** manually (leave tag fields empty for newest releases, fill one to
+   pin/roll back, or use `force` to rebuild an existing tag). Download the ZIP
+   or `.bin` and flash as described in
+   [FLASHING.md](firmware/esp32s3/FLASHING.md).
 
 ## Troubleshooting and source build
 
