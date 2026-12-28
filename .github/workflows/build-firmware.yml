@@ -94,6 +94,7 @@ jobs:
         run: bash tools/check.sh
 
       - name: Read committed payload lock tags
+        shell: bash
         id: lock
         if: github.event_name == 'push'
         run: |
@@ -138,6 +139,7 @@ jobs:
           INPUT_SHADOWMOUNT: ${{ inputs.shadowmountplus }}
           LOCKED_KSTUFF: ${{ steps.lock.outputs.kstuff }}
           LOCKED_SHADOWMOUNT: ${{ steps.lock.outputs.shadowmountplus }}
+        shell: bash
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "push" ]; then
@@ -158,6 +160,7 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
 
       - name: Verify pushed build kept the committed payload lock
+        shell: bash
         if: github.event_name == 'push'
         working-directory: firmware/esp32s3
         run: |

@@ -18,6 +18,22 @@ def step_section(workflow, name):
     return match.group(0)
 
 
+def container_job_steps(workflow):
+    """Yield (job name, step text) for steps of jobs that run in a container."""
+    jobs = re.search(r"(?ms)^jobs:\n(?P<body>.*?)(?=^\S|\Z)", workflow)
+    if not jobs:
+        return
+    for job in re.finditer(
+        r"(?ms)^  (?P<name>[A-Za-z0-9_-]+):\n(?P<body>.*?)(?=^  \S|\Z)",
+        jobs.group("body"),
+    ):
+        body = job.group("body")
+        if not re.search(r"(?m)^    container:\s*\S", body):
+            continue
+        for step in re.split(r"(?m)^      - ", body)[1:]:
+            yield job.group("name"), step
+
+
 class BuildFirmwareWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
@@ -114,6 +130,46 @@ class BuildFirmwareWorkflowTests(unittest.TestCase):
                 section = step_section(self.workflow, name)
                 self.assertIn("github.event_name == 'push'", section)
                 self.assertNotIn("pull_request", section)
+
+    def test_push_pinning_steps_explicitly_use_bash(self):
+        # The espressif/idf job runs inside a container whose default shell is
+        # dash. Steps using set -euo pipefail must request bash explicitly.
+        for name in (
+            "Read committed payload lock tags",
+            "Resolve and download bundled PS5 payloads",
+            "Verify pushed build kept the committed payload lock",
+        ):
+            with self.subTest(step=name):
+                section = step_section(self.workflow, name)
+                self.assertRegex(section, r"(?m)^        shell:\s*bash\s*$")
+
+    def test_container_run_steps_with_bashisms_declare_bash_shell(self):
+        workflows = sorted((REPO / ".github" / "workflows").glob("*.y*ml"))
+        self.assertTrue(workflows)
+        bashisms = (
+            r"\bpipefail\b",
+            r"(?<!\w)\[\[",
+            r"<<<",
+            r"\bsource\s+\S",
+            r"\bdeclare\b",
+            r"\bmapfile\b",
+            r"\breadarray\b",
+            r"\bshopt\b",
+        )
+        checked = 0
+        for path in workflows:
+            workflow = path.read_text(encoding="utf-8")
+            for job, step in container_job_steps(workflow):
+                if not re.search(r"(?m)^        run:", step):
+                    continue
+                checked += 1
+                if not any(re.search(pattern, step) for pattern in bashisms):
+                    continue
+                name_match = re.match(r"name:\s*(.+)", step)
+                label = name_match.group(1) if name_match else step.splitlines()[0]
+                with self.subTest(workflow=path.name, job=job, step=label):
+                    self.assertRegex(step, r"(?m)^        shell:\s*bash\s*$")
+        self.assertTrue(checked)
 
     def test_workflow_yaml_parses_when_pyyaml_available(self):
         try:
