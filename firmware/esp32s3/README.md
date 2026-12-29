@@ -367,9 +367,12 @@ The scheduled `Check upstream updates` workflow checks ElNino, ElKerninoStuff
 and ShadowMountPlus daily (and on manual dispatch), refreshes the pins, runs
 `bash tools/check.sh`, opens/merges a PR, and explicitly dispatches this
 publish workflow after an auto-merge (or leaves the PR open for a human merge
-when auto-merge fails). Merging a pin-update PR as a human publishes through
-the push-to-`main` path. See "Automated updates and releases" in the root
-[README](../../README.md) for the full flow and manual `just` equivalents.
+when auto-merge fails). Before auto-merging, it waits for any PR
+`pull_request` checks to appear and pass (continuing after a short discovery
+window if none are reported); failed or timed-out checks leave the PR open
+without merging or publishing. Merging a pin-update PR as a human publishes
+through the push-to-`main` path. See "Automated updates and releases" in the
+root [README](../../README.md) for the full flow and manual `just` equivalents.
 
 The static site, pruned ElNino files and payloads share the `web` SPIFFS
 partition (12.94 MiB). `tools/prepare.py` and `tools/payloads.py` both refuse

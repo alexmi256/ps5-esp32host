@@ -12,6 +12,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  checks: read
+  statuses: read
   actions: write
 
 concurrency:
@@ -228,6 +230,129 @@ jobs:
           fi
           echo "number=$pr_number" >> "$GITHUB_OUTPUT"
           echo "url=$pr_url" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for pull request checks
+        id: pr_checks
+        if: steps.check.outputs.has_updates == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          pr_number="${{ steps.pr.outputs.number }}"
+          pr_url="${{ steps.pr.outputs.url }}"
+          checks_json="$RUNNER_TEMP/pr-checks.json"
+          checks_err="$RUNNER_TEMP/pr-checks.err"
+
+          validate_checks_json() {
+            python3 - "$checks_json" <<'PY'
+          import json
+          import sys
+
+          try:
+              data = json.load(open(sys.argv[1], encoding="utf-8"))
+          except Exception:
+              raise SystemExit(1)
+          if not isinstance(data, list):
+              raise SystemExit(1)
+          PY
+          }
+
+          collect_checks() {
+            status=0
+            gh pr checks "$pr_number" --repo "$GITHUB_REPOSITORY" \
+              --json name,state,bucket > "$checks_json" 2> "$checks_err" \
+              || status=$?
+            if validate_checks_json; then
+              return 0
+            fi
+            if grep -qi 'no checks reported' "$checks_err"; then
+              printf '[]\n' > "$checks_json"
+              return 0
+            fi
+            echo "::error::Could not query PR checks for $pr_url (gh exit $status)" >&2
+            exit 1
+          }
+
+          check_summary() {
+            python3 - "$checks_json" <<'PY'
+          import json
+          import sys
+
+          try:
+              checks = json.load(open(sys.argv[1], encoding="utf-8"))
+          except Exception:
+              checks = []
+          if not isinstance(checks, list):
+              checks = []
+
+          pending = []
+          failed = []
+          for check in checks:
+              name = str(check.get("name") or "unknown")
+              state = str(check.get("state") or "").upper()
+              bucket = str(check.get("bucket") or "").lower()
+              if not bucket:
+                  if state in ("SUCCESS", "NEUTRAL", "SKIPPED"):
+                      bucket = "pass"
+                  elif state in (
+                      "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS",
+                      "WAITING", "REQUESTED",
+                  ):
+                      bucket = "pending"
+                  else:
+                      bucket = "fail"
+              if bucket == "pending":
+                  pending.append(name)
+              elif bucket in ("fail", "cancel"):
+                  failed.append(f"{name} ({state or bucket})")
+          print(f"{len(checks)} {len(pending)} {len(failed)}")
+          if pending:
+              print("Pending checks: " + ", ".join(pending), file=sys.stderr)
+          if failed:
+              print("Failed checks: " + ", ".join(failed), file=sys.stderr)
+          PY
+          }
+
+          discovery_deadline=$((SECONDS + 45))
+          while true; do
+            collect_checks
+            summary="$(check_summary)"
+            read -r total pending failed <<< "$summary"
+            if [ "$total" -gt 0 ]; then
+              break
+            fi
+            if [ "$SECONDS" -ge "$discovery_deadline" ]; then
+              echo "No PR checks reported for $pr_url within 45s; proceeding because GITHUB_TOKEN-created PRs may not trigger pull_request CI."
+              echo "PR checks: none reported within 45s; proceeding without waiting." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+
+          wait_deadline=$((SECONDS + 1200))
+          while true; do
+            collect_checks
+            summary="$(check_summary)"
+            read -r total pending failed <<< "$summary"
+            if [ "$failed" -gt 0 ]; then
+              echo "::error::PR checks failed for $pr_url; leaving PR open and skipping auto-merge and publish." >&2
+              echo "PR checks failed; PR left open, merge and publish skipped: $pr_url" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then
+              echo "All $total PR checks completed successfully for $pr_url"
+              echo "PR checks: all $total passed before auto-merge." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$SECONDS" -ge "$wait_deadline" ]; then
+              echo "::error::Timed out waiting for PR checks for $pr_url; leaving PR open and skipping auto-merge and publish." >&2
+              echo "PR checks timed out; PR left open, merge and publish skipped: $pr_url" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            echo "Waiting for PR checks ($pending pending of $total): $pr_url"
+            sleep 10
+          done
 
       - name: Merge pull request
         id: merge

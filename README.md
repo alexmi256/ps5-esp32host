@@ -384,11 +384,20 @@ for the built-in token to open and merge the update PR.
    `elnino` gitlink) to the reusable `automation/upstream-updates` branch, push
    it, and open or update a PR to `main` with the before/after versions and the
    expected release tag.
-5. Attempt to squash-merge the PR with `GITHUB_TOKEN`. If merge fails (branch
-   protection, conflict, and so on), the PR stays open, the job fails and no
-   publish build is dispatched; merging that PR manually as a human triggers
-   the release-on-push path instead.
-6. After a successful auto-merge, explicitly dispatch **Build ESP32-S3
+5. Before merging, wait for the PR's `pull_request` checks when any are
+   reported: poll `gh pr checks` for up to 45 seconds to discover them, then
+   wait up to 20 minutes for all reported checks to finish. If checks fail or
+   time out, the PR stays open, the job fails and no merge or publish happens.
+   If no checks appear (for example, `GITHUB_TOKEN`-created PRs may not trigger
+   `pull_request` CI), proceed without waiting. `bash tools/check.sh` still ran
+   locally before the PR was opened, and the wait also avoids deleting the
+   automation branch while a `pull_request` run is starting.
+6. Attempt to squash-merge the PR with `GITHUB_TOKEN` only after checks pass
+   or none are reported. If merge fails (branch protection, conflict, and so
+   on), the PR stays open, the job fails and no publish build is dispatched;
+   merging that PR manually as a human triggers the release-on-push path
+   instead.
+7. After a successful auto-merge, explicitly dispatch **Build ESP32-S3
    firmware** on `main` with `publish=true` and the merged lock tags pinned,
    because PRs/commits created with `GITHUB_TOKEN` do not trigger `pull_request`
    or `push` workflows. The dispatched run builds both variants and publishes
