@@ -277,8 +277,11 @@ The scheduled (daily at 06:17 UTC) and manually dispatchable
 `Check upstream updates` workflow checks ElNino, ElKerninoStuff and
 ShadowMountPlus, refreshes the pins, validates with `bash tools/check.sh`,
 opens/merges an update PR, and dispatches the publish workflow after an
-auto-merge (or leaves the PR open for a human merge). No PAT is needed: it uses
-only the built-in `GITHUB_TOKEN`. Pushes to `main` that touch the firmware use
+auto-merge (or leaves the PR open for a human merge). Before auto-merging, it
+waits for any PR `pull_request` checks to appear and pass (proceeding after a
+short discovery window if none are reported); failed or timed-out checks leave
+the PR open without merging or publishing. No PAT is needed: it uses only the
+built-in `GITHUB_TOKEN`. Pushes to `main` that touch the firmware use
 exactly the kstuff and ShadowMountPlus tags committed in
 `payloads/payloads.lock.json` (never resolving newest), fail if the downloaded
 payload metadata or computed release tag drifts from that lock, build both

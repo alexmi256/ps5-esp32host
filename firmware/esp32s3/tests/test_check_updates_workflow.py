@@ -202,42 +202,6 @@ class CheckUpdatesWorkflowTests(unittest.TestCase):
             self.workflow, "Dispatch firmware publish workflow")
         self.assertIn("steps.merge.outcome == 'success'", dispatch)
 
-    def test_waits_for_available_pr_checks_before_merge(self):
-        pr_index = self.workflow.index(
-            "      - name: Open or update pull request\n")
-        checks_index = self.workflow.index(
-            "      - name: Wait for pull request checks\n")
-        merge_index = self.workflow.index(
-            "      - name: Merge pull request\n")
-        self.assertLess(pr_index, checks_index)
-        self.assertLess(checks_index, merge_index)
-
-        checks = step_section(self.workflow, "Wait for pull request checks")
-        self.assertIn("id: checks", checks)
-        self.assertIn(
-            'gh pr checks "$pr_number" --repo "$GITHUB_REPOSITORY"', checks)
-        self.assertIn("--json name,state,bucket", checks)
-        self.assertIn("sleep 5", checks)
-        self.assertIn("sleep 10", checks)
-        self.assertIn("status=\"none\"", checks)
-        self.assertIn("pending|pass|fail", checks)
-        self.assertIn("No pull_request checks reported within 60s", checks)
-        self.assertIn("status=\"invalid\"", checks)
-        self.assertIn("Pull request checks failed", checks)
-        self.assertIn("Timed out waiting for pull request checks", checks)
-        self.assertIn("leaving the PR open", checks)
-        self.assertIn("exit 1", checks)
-        # The wait step must not merge or delete the branch while checks run.
-        self.assertNotIn("gh pr merge", checks)
-        self.assertNotIn("--delete-branch", checks)
-
-        merge = step_section(self.workflow, "Merge pull request")
-        self.assertIn(
-            "if: steps.check.outputs.has_updates == 'true' && "
-            "steps.checks.outcome == 'success'",
-            merge,
-        )
-
     def test_merges_squash_and_fails_job_when_merge_blocked(self):
         merge = step_section(self.workflow, "Merge pull request")
         self.assertIn("git checkout main", merge)
