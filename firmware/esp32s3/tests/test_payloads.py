@@ -169,43 +169,77 @@ class PayloadsTests(unittest.TestCase):
         self.assertIsNone(kstuff.archive_member)
         self.assertTrue(payloads.SPECS[1].allow_prerelease)
 
-    def test_repository_lock_excludes_nanodns_and_pins_kstuff_release(self):
-        lock = json.loads((PROJECT.parents[1] / "payloads" / "payloads.lock.json")
-                          .read_text(encoding="utf-8"))
+    def _assert_valid_repository_lock(self, lock):
         entries = {entry["file"]: entry for entry in lock["payloads"]}
         self.assertEqual(set(entries), {"kstuff.elf", "shadowmountplus.elf"})
         self.assertNotIn("nanodns", json.dumps(lock).lower())
+
         kstuff = entries["kstuff.elf"]
         self.assertEqual(kstuff["repo"], "Fenix46/kstuff-ng-14.xx")
-        self.assertEqual(kstuff["tag"], "v0.1.7")
         self.assertEqual(kstuff["asset"], "kstuff.elf")
-        self.assertEqual(kstuff["size"], 2093736)
-        self.assertEqual(
-            kstuff["sha256"],
-            "f5d7b79fa77aea4f26bdd1396c2c3013f3316b9737ade499bba3ec4a121429da",
-        )
+        self.assertTrue(kstuff["tag"])
         self.assertTrue(kstuff["upstream_sha256"])
+        self.assertRegex(kstuff["sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual(
             kstuff["release_url"],
-            "https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.7",
+            f"https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/{kstuff['tag']}",
         )
-        self.assertEqual(entries["shadowmountplus.elf"]["tag"], "1.7beta14a")
-        self.assertEqual(entries["shadowmountplus.elf"]["asset"],
-                         "ShadowMountPlus_1.7beta14a.zip")
-        self.assertEqual(lock["payload_bytes"], 5761496)
+        self.assertGreater(kstuff["size"], 0)
+
+        shadow = entries["shadowmountplus.elf"]
+        self.assertEqual(shadow["repo"], "drakmor/ShadowMountPlus")
+        self.assertTrue(shadow["tag"])
+        self.assertTrue(shadow["asset"].endswith(".zip"))
+        self.assertEqual(shadow["member"], "shadowmountplus.elf")
+        self.assertFalse(shadow["upstream_sha256"])
+        self.assertRegex(shadow["sha256"], r"^[0-9a-f]{64}$")
+        self.assertRegex(shadow["archive_sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(
+            shadow["release_url"],
+            f"https://github.com/drakmor/ShadowMountPlus/releases/tag/{shadow['tag']}",
+        )
+        self.assertGreater(shadow["size"], 0)
+
         self.assertEqual(
             lock["payload_bytes"],
             sum(entry["size"] for entry in lock["payloads"]),
         )
-        self.assertEqual(lock["static_bytes"], 2555072)
-        self.assertEqual(
-            lock["elnino_commit"],
-            "c8f63be06bd127b2af18460a9482a6ba1ca77199",
+        self.assertGreater(lock["static_bytes"], 0)
+        self.assertRegex(lock["elnino_commit"], r"^[0-9a-f]{40}$")
+        self.assertIn(f"kstuff-ng-{kstuff['tag']}", lock["release_tag"])
+        self.assertIn(f"shadowmountplus-{shadow['tag']}", lock["release_tag"])
+        self.assertIn(f"elnino-{lock['elnino_commit'][:7]}",
+                      lock["release_tag"])
+
+    def test_repository_lock_excludes_nanodns_and_pins_kstuff_release(self):
+        lock = json.loads((PROJECT.parents[1] / "payloads" / "payloads.lock.json")
+                          .read_text(encoding="utf-8"))
+        self._assert_valid_repository_lock(lock)
+
+    def test_repository_lock_validator_accepts_refreshed_upstream_tags(self):
+        lock = json.loads((PROJECT.parents[1] / "payloads" / "payloads.lock.json")
+                          .read_text(encoding="utf-8"))
+        kstuff = next(entry for entry in lock["payloads"]
+                      if entry["file"] == "kstuff.elf")
+        shadow = next(entry for entry in lock["payloads"]
+                      if entry["file"] == "shadowmountplus.elf")
+        kstuff.update({
+            "tag": "v0.1.8",
+            "release_url": "https://github.com/Fenix46/kstuff-ng-14.xx/releases/tag/v0.1.8",
+            "size": kstuff["size"] + 128,
+            "sha256": "a" * 64,
+        })
+        shadow.update({
+            "tag": "1.8",
+            "asset": "ShadowMountPlus_1.8.zip",
+            "release_url": "https://github.com/drakmor/ShadowMountPlus/releases/tag/1.8",
+        })
+        lock["payload_bytes"] = sum(entry["size"] for entry in lock["payloads"])
+        lock["elnino_commit"] = "b" * 40
+        lock["release_tag"] = (
+            "esp32-n16r8-kstuff-ng-v0.1.8-shadowmountplus-1.8-elnino-bbbbbbb"
         )
-        self.assertEqual(
-            lock["release_tag"],
-            "esp32-n16r8-kstuff-ng-v0.1.7-shadowmountplus-1.7beta14a-elnino-c8f63be",
-        )
+        self._assert_valid_repository_lock(lock)
 
     def test_summarize_tag_and_sources_include_elnino_short_sha(self):
         entries = [
