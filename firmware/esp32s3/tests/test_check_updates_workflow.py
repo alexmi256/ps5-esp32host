@@ -38,6 +38,8 @@ class CheckUpdatesWorkflowTests(unittest.TestCase):
         self.assertEqual(declared, {
             "contents": "write",
             "pull-requests": "write",
+            "checks": "read",
+            "statuses": "read",
             "actions": "write",
         })
         self.assertRegex(
@@ -89,6 +91,7 @@ class CheckUpdatesWorkflowTests(unittest.TestCase):
             "Commit refreshed pins",
             "Push automation branch",
             "Open or update pull request",
+            "Wait for pull request checks",
             "Merge pull request",
             "Dispatch firmware publish workflow",
         ):
@@ -148,6 +151,93 @@ class CheckUpdatesWorkflowTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, pr)
 
+    def test_waits_for_available_pr_checks_before_merge(self):
+        wait = step_section(
+            self.workflow, "Wait for pull request checks")
+        self.assertIn("id: pr_checks", wait)
+        self.assertIn("shell: bash", wait)
+        self.assertIn("GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}", wait)
+        self.assertNotIn("continue-on-error", wait)
+        self.assertIn("gh pr checks \"$pr_number\" --repo \"$GITHUB_REPOSITORY\"",
+                      wait)
+        self.assertIn("--json name,state,bucket", wait)
+        self.assertIn("|| status=$?", wait)
+        self.assertIn("no checks reported", wait)
+        self.assertIn("validate_checks_json", wait)
+        self.assertIn("discovery_deadline=$((SECONDS + 45))", wait)
+        self.assertIn("wait_deadline=$((SECONDS + 1200))", wait)
+        self.assertIn("sleep 5", wait)
+        self.assertIn("sleep 10", wait)
+        self.assertIn('bucket in ("fail", "cancel")', wait)
+        self.assertIn('bucket == "pending"', wait)
+        self.assertIn("PR checks failed", wait)
+        self.assertIn("Timed out waiting for PR checks", wait)
+        self.assertIn("leaving PR open and skipping auto-merge and publish",
+                      wait)
+        self.assertIn("exit 1", wait)
+        self.assertIn("GITHUB_STEP_SUMMARY", wait)
+
+    def test_pr_lifecycle_order_waits_for_checks_before_merge_and_delete(self):
+        names = (
+            "Open or update pull request",
+            "Wait for pull request checks",
+            "Merge pull request",
+            "Dispatch firmware publish workflow",
+        )
+        positions = [self.workflow.index(f"- name: {name}") for name in names]
+        self.assertEqual(positions, sorted(positions))
+        pr_at, wait_at, merge_at, dispatch_at = positions
+        self.assertLess(pr_at, wait_at)
+        self.assertLess(wait_at, merge_at)
+        self.assertLess(merge_at, dispatch_at)
+        # Branch deletion happens only in the merge step, after checks passed.
+        delete_at = self.workflow.index("--squash --delete-branch")
+        self.assertGreater(delete_at, wait_at)
+        merge_step = step_section(self.workflow, "Merge pull request")
+        self.assertIn("--squash --delete-branch", merge_step)
+        # A wait failure stops the job before merge because merge relies on the
+        # default success() condition rather than always().
+        self.assertNotIn("always()", merge_step)
+        dispatch = step_section(
+            self.workflow, "Dispatch firmware publish workflow")
+        self.assertIn("steps.merge.outcome == 'success'", dispatch)
+
+    def test_waits_for_available_pr_checks_before_merge(self):
+        pr_index = self.workflow.index(
+            "      - name: Open or update pull request\n")
+        checks_index = self.workflow.index(
+            "      - name: Wait for pull request checks\n")
+        merge_index = self.workflow.index(
+            "      - name: Merge pull request\n")
+        self.assertLess(pr_index, checks_index)
+        self.assertLess(checks_index, merge_index)
+
+        checks = step_section(self.workflow, "Wait for pull request checks")
+        self.assertIn("id: checks", checks)
+        self.assertIn(
+            'gh pr checks "$pr_number" --repo "$GITHUB_REPOSITORY"', checks)
+        self.assertIn("--json name,state,bucket", checks)
+        self.assertIn("sleep 5", checks)
+        self.assertIn("sleep 10", checks)
+        self.assertIn("status=\"none\"", checks)
+        self.assertIn("pending|pass|fail", checks)
+        self.assertIn("No pull_request checks reported within 60s", checks)
+        self.assertIn("status=\"invalid\"", checks)
+        self.assertIn("Pull request checks failed", checks)
+        self.assertIn("Timed out waiting for pull request checks", checks)
+        self.assertIn("leaving the PR open", checks)
+        self.assertIn("exit 1", checks)
+        # The wait step must not merge or delete the branch while checks run.
+        self.assertNotIn("gh pr merge", checks)
+        self.assertNotIn("--delete-branch", checks)
+
+        merge = step_section(self.workflow, "Merge pull request")
+        self.assertIn(
+            "if: steps.check.outputs.has_updates == 'true' && "
+            "steps.checks.outcome == 'success'",
+            merge,
+        )
+
     def test_merges_squash_and_fails_job_when_merge_blocked(self):
         merge = step_section(self.workflow, "Merge pull request")
         self.assertIn("git checkout main", merge)
@@ -155,6 +245,14 @@ class CheckUpdatesWorkflowTests(unittest.TestCase):
         self.assertIn("--squash --delete-branch", merge)
         self.assertIn("leaving the PR open", merge)
         self.assertIn("exit 1", merge)
+
+    def test_documents_pr_check_wait_before_auto_merge(self):
+        readme = (REPO / "README.md").read_text(encoding="utf-8")
+        self.assertIn("wait for the PR's `pull_request` checks when any are", readme)
+        self.assertIn("up to 45 seconds", readme)
+        self.assertIn("up to 20 minutes", readme)
+        self.assertIn("bash tools/check.sh", readme)
+        self.assertIn("If checks fail or", readme)
 
     def test_dispatches_publish_workflow_after_merge_and_prints_url(self):
         dispatch = step_section(
