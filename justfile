@@ -13,11 +13,11 @@ check:
 check-updates:
     @python3 firmware/esp32s3/tools/check_updates.py
 
-# Refresh bundled payloads and payloads/payloads.lock.json from upstream releases.
+# Refresh bundled payloads, payloads/payloads.lock.json and README versions.
 payloads *args:
-    @cd firmware/esp32s3 && python3 tools/payloads.py {{args}}
+    @cd firmware/esp32s3 && python3 tools/payloads.py {{args}} && python3 tools/update_doc_versions.py
 
-# Update ElNino submodule and payload pins in the working tree (no commit/push).
+# Update ElNino submodule, payload pins and README versions (no commit/push).
 update:
     @set -euo pipefail; \
     git submodule update --init elnino; \
@@ -26,8 +26,9 @@ update:
     echo "ElNino worktree updated to $(git -C elnino rev-parse --short HEAD) (upstream main; not committed)."; \
     cd firmware/esp32s3; \
     python3 tools/payloads.py; \
-    echo "Payload lock and ELFs refreshed (not committed)."; \
-    echo "Next steps: bash tools/check.sh && git add elnino payloads/payloads.lock.json && git commit -m 'Update upstream pins'"
+    python3 tools/update_doc_versions.py; \
+    echo "Payload lock, ELFs and README bundled versions refreshed (not committed)."; \
+    echo "Next steps: bash tools/check.sh && git add README.md elnino payloads/payloads.lock.json && git commit -m 'Update upstream pins'"
 
 # Build, package and verify local firmware for variant full or noshadowmount.
 build variant="full":
@@ -48,6 +49,7 @@ build variant="full":
     fi; \
     bash tools/check.sh; \
     python3 firmware/esp32s3/tools/payloads.py; \
+    python3 firmware/esp32s3/tools/update_doc_versions.py; \
     cd firmware/esp32s3; \
     python3 tools/prepare.py --variant "{{variant}}"; \
     idf.py set-target esp32s3; \
