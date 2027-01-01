@@ -14,7 +14,7 @@ details see [PAYLOAD-DELIVERY.md](PAYLOAD-DELIVERY.md).
   git submodule; never edited by this repository.
 - `firmware/esp32s3/` — ESP-IDF v5.4.2 project, staging/build tools, tests,
   ElNino overlay and packaged flashing guide.
-- `tools/` — repository-level check gate and doc-version sync helper.
+- `tools/` — repository-level check gate (`check.sh`).
 - `.github/workflows/` — firmware build/publish and scheduled upstream updater.
 
 Generated site files, certificates, SDK config, build output and packages are
