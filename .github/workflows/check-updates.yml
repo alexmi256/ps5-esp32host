@@ -83,6 +83,7 @@ jobs:
           git -C elnino fetch origin main
           git -C elnino checkout --detach origin/main
           python3 firmware/esp32s3/tools/payloads.py
+          python3 firmware/esp32s3/tools/update_doc_versions.py
 
       - name: Verify updated pins and run local checks
         if: steps.check.outputs.has_updates == 'true'
@@ -110,7 +111,7 @@ jobs:
             exit 1
           fi
           git commit -m "Update upstream pins (automated)" \
-            -m "Refreshed ElNino submodule and payloads/payloads.lock.json from upstream."
+            -m "Refreshed ElNino submodule, payloads/payloads.lock.json and README bundled versions from upstream."
 
       - name: Push automation branch
         if: steps.check.outputs.has_updates == 'true'
@@ -206,7 +207,7 @@ jobs:
               "Validation: `bash tools/check.sh` passed in the update workflow.",
               "",
               "Notes:",
-              "- README/docs may lag automated pin bumps; `payloads/payloads.lock.json` and the release notes are authoritative.",
+              "- README bundled versions were refreshed from `payloads/payloads.lock.json`; the lock and release notes remain authoritative.",
               "- Merging this PR publishes the new release when its tag is not already published.",
           ])
           body_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

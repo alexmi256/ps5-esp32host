@@ -364,6 +364,7 @@ class JustfileTests(unittest.TestCase):
             "bash tools/check.sh",
             "@python3 firmware/esp32s3/tools/check_updates.py",
             "tools/payloads.py",
+            "tools/update_doc_versions.py",
             "tools/prepare.py --variant",
             "idf.py build",
             "tools/package.py --variant",
@@ -375,6 +376,28 @@ class JustfileTests(unittest.TestCase):
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
+
+    def test_payload_and_update_recipes_sync_readme_versions(self):
+        text = JUSTFILE.read_text(encoding="utf-8")
+        payloads = re.search(
+            r"(?ms)^payloads(?:\s[^:\n]*)?:\n(?P<body>.*?)(?=\n\S|\Z)",
+            text,
+        )
+        update = re.search(
+            r"(?ms)^update:\n(?P<body>.*?)(?=\n\S|\Z)",
+            text,
+        )
+        for name, match in (("payloads", payloads), ("update", update)):
+            with self.subTest(recipe=name):
+                self.assertIsNotNone(match)
+                body = match.group("body")
+                self.assertIn("tools/update_doc_versions.py", body)
+                self.assertLess(
+                    body.index("tools/payloads.py"),
+                    body.index("tools/update_doc_versions.py"),
+                )
+        self.assertIn("git add README.md elnino payloads/payloads.lock.json",
+                      update.group("body"))
 
     def test_just_list_and_dry_run_if_just_installed(self):
         just = find_just()

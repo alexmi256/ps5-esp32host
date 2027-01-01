@@ -107,8 +107,24 @@ class CheckUpdatesWorkflowTests(unittest.TestCase):
         self.assertIn("git -C elnino fetch origin main", refresh)
         self.assertIn("git -C elnino checkout --detach origin/main", refresh)
         self.assertIn("python3 firmware/esp32s3/tools/payloads.py", refresh)
+        self.assertIn(
+            "python3 firmware/esp32s3/tools/update_doc_versions.py", refresh)
+        self.assertLess(
+            refresh.index("payloads.py"),
+            refresh.index("update_doc_versions.py"),
+        )
         validate = step_section(
             self.workflow, "Verify updated pins and run local checks")
+        self.assertLess(
+            self.workflow.index("update_doc_versions.py"),
+            self.workflow.index("bash tools/check.sh"),
+        )
+        commit = step_section(self.workflow, "Commit refreshed pins")
+        self.assertIn("git add -u", commit)
+        self.assertLess(
+            self.workflow.index("update_doc_versions.py"),
+            self.workflow.index("- name: Commit refreshed pins"),
+        )
         self.assertIn("python3 firmware/esp32s3/tools/check_updates.py",
                       validate)
         self.assertIn('-ne 3', validate)
@@ -211,12 +227,14 @@ class CheckUpdatesWorkflowTests(unittest.TestCase):
         self.assertIn("exit 1", merge)
 
     def test_documents_pr_check_wait_before_auto_merge(self):
-        readme = (REPO / "README.md").read_text(encoding="utf-8")
-        self.assertIn("wait for the PR's `pull_request` checks when any are", readme)
-        self.assertIn("up to 45 seconds", readme)
-        self.assertIn("up to 20 minutes", readme)
-        self.assertIn("bash tools/check.sh", readme)
-        self.assertIn("If checks fail or", readme)
+        development = (REPO / "docs" / "DEVELOPMENT.md").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "wait for the PR's `pull_request` checks when any are", development)
+        self.assertIn("up to 45 seconds", development)
+        self.assertIn("up to 20 minutes", development)
+        self.assertIn("bash tools/check.sh", development)
+        self.assertIn("If checks fail or", development)
 
     def test_dispatches_publish_workflow_after_merge_and_prints_url(self):
         dispatch = step_section(

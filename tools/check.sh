@@ -23,6 +23,9 @@ for file in firmware/esp32s3/tools/*.py; do
     python3 -m py_compile "$file"
 done
 
+echo "==> README bundled versions check"
+python3 firmware/esp32s3/tools/update_doc_versions.py --check
+
 echo "==> Python unit tests"
 status=0
 python3 -m unittest discover -s firmware/esp32s3/tests -p 'test_*.py' || status=$?
